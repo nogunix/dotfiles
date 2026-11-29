@@ -252,3 +252,55 @@ make_bin_pkg() {
   [ -L "$HOME/.local/bin" ]
   [ -f "$TEST_TMP/elsewhere/mine" ]
 }
+
+@test "dry-run leaves a conflicting file in place" {
+  mkdir -p "$HOME/.ctags.d"
+  printf 'user-managed\n' >"$HOME/.ctags.d/universal.ctags"
+
+  bootstrap -p "ctags" -n
+  # backup_if_conflict skips mv under -n, so stow -n reports the conflict.
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"Backing up existing:"* ]]
+  [ -f "$HOME/.ctags.d/universal.ctags" ]
+  [ ! -L "$HOME/.ctags.d/universal.ctags" ]
+  [ "$(cat "$HOME/.ctags.d/universal.ctags")" = "user-managed" ]
+}
+
+@test "dry-run does not create ~/.local/bin on a fresh HOME" {
+  make_bin_pkg
+
+  bootstrap -p "binpkg" -n
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Creating $HOME/.local/bin"* ]]
+  [ ! -e "$HOME/.local/bin" ]
+}
+
+@test "refuses a dangling ~/.local/bin symlink" {
+  make_bin_pkg
+  mkdir -p "$HOME/.local"
+  ln -s "$TEST_TMP/does-not-exist" "$HOME/.local/bin"
+
+  bootstrap -p "binpkg"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"Dangling symlink in the way:"* ]]
+}
+
+@test "warns about untracked files left behind when unfolding ~/.local/bin" {
+  command -v git >/dev/null || skip "git not installed"
+
+  make_bin_pkg
+  git -C "$REPO_ROOT" init -q
+  git -C "$REPO_ROOT" add binpkg/.local/bin/hello
+  git -C "$REPO_ROOT" -c user.name=t -c user.email=t@e commit -q -m init
+  printf 'stray\n' >"$REPO_ROOT/binpkg/.local/bin/stray"
+
+  mkdir -p "$HOME/.local"
+  ln -s "../../repo/binpkg/.local/bin" "$HOME/.local/bin"
+
+  bootstrap -p "binpkg"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Untracked files in binpkg/.local/bin"* ]]
+  [[ "$output" == *"stray"* ]]
+  [ ! -L "$HOME/.local/bin" ]
+  [ -L "$HOME/.local/bin/hello" ]
+}

@@ -74,3 +74,49 @@ teardown() {
   [ "$status" -eq 0 ]
   [[ "$output" == "pbcopy:"* ]]
 }
+
+@test "falls back to osc52 in tmux or SSH_CONNECTION without display" {
+  unset WAYLAND_DISPLAY
+  unset DISPLAY
+  unset SSH_TTY
+
+  TMUX=/tmp/tmux-1000/default,1,0 run "$BIN_DIR/clipboard-backend"
+  [ "$status" -eq 0 ]
+  [[ "$output" == "osc52:"* ]]
+
+  unset TMUX
+  SSH_CONNECTION="1.2.3.4 1234 5.6.7.8 22" run "$BIN_DIR/clipboard-backend"
+  [ "$status" -eq 0 ]
+  [[ "$output" == "osc52:"* ]]
+}
+
+@test "falls back past WAYLAND_DISPLAY when wl-copy is missing" {
+  rm "$STUB_BIN_DIR/wl-copy"
+  export WAYLAND_DISPLAY=wayland-0
+  export DISPLAY=:0
+
+  PATH="$STUB_BIN_DIR" run /bin/bash "$BIN_DIR/clipboard-backend"
+  [ "$status" -eq 0 ]
+  [[ "$output" == "xclip:"* ]]
+}
+
+@test "falls back to osc52 on macOS when pbcopy is missing" {
+  rm "$STUB_BIN_DIR/pbcopy"
+  export OSTYPE=darwin21
+  unset WAYLAND_DISPLAY
+  unset DISPLAY
+  unset SSH_TTY
+  unset TMUX
+  unset SSH_CONNECTION
+
+  PATH="$STUB_BIN_DIR" run /bin/bash "$BIN_DIR/clipboard-backend"
+  [ "$status" -eq 0 ]
+  [[ "$output" == "osc52:"* ]]
+}
+
+@test "handles empty PATH entries when searching for backends" {
+  export WAYLAND_DISPLAY=wayland-0
+  run /bin/bash -c "cd '$STUB_BIN_DIR' && PATH=':' /bin/bash '$BIN_DIR/clipboard-backend'"
+  [ "$status" -eq 0 ]
+  [ "$output" = "wl-copy:./wl-copy" ]
+}

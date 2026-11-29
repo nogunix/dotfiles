@@ -312,3 +312,38 @@ STUB
   [ "$status" -eq 0 ]
   [ "$output" = "osc52:$BIN_DIR/osc52-copy" ]
 }
+
+@test "clipboard-copy hands off to pbcopy on macOS" {
+  unset WAYLAND_DISPLAY DISPLAY SSH_TTY SSH_CONNECTION TMUX
+  stub_backend pbcopy
+  iso_sh "export OSTYPE=darwin21; printf 'mac-payload' | clipboard-copy"
+
+  [ "$status" -eq 0 ]
+  [[ "$(log)" == *"stdin: mac-payload"* ]]
+}
+
+@test "xclip ignores unknown flags without arguments" {
+  stub_backend xclip
+  DISPLAY=:0 iso_sh "printf 'no-nl' | xclip -rmlastnl -selection clipboard"
+
+  [ "$status" -eq 0 ]
+  [[ "$(log)" == *"argv: -selection clipboard"* ]]
+  [[ "$(log)" == *"stdin: no-nl"* ]]
+}
+
+@test "xclip -f on stdin copies without re-reading files" {
+  stub_backend xsel
+  DISPLAY=:0 iso_sh "printf 'filter-stdin' | xclip -f"
+
+  [ "$status" -eq 0 ]
+  [[ "$(log)" == *"stdin: filter-stdin"* ]]
+}
+
+@test "xsel ignores unknown flags without arguments" {
+  stub_backend xsel
+  DISPLAY=:0 iso_sh "printf 'kept' | xsel --nodetach --clipboard --input"
+
+  [ "$status" -eq 0 ]
+  [[ "$(log)" == *"argv: --clipboard --input"* ]]
+  [[ "$(log)" == *"stdin: kept"* ]]
+}
