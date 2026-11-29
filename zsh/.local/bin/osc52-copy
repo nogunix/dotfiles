@@ -12,7 +12,7 @@ if (($# > 0)); then
   data="$*"
 else
   # Sentinel preserves trailing newlines stripped by command substitution.
-  data="$(cat; printf x)"
+  data="$(cat && printf x)"
   data="${data%x}"
 fi
 
