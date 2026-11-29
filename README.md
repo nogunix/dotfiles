@@ -211,18 +211,20 @@ brew install --cask font-fira-code-nerd-font
 # Arch
 sudo pacman -S ttf-firacode-nerd
 
-# Fedora / Debian / Ubuntu — check for a packaged build first,
-# the names are not stable across releases
-dnf search nerd-fonts
+# Fedora / Debian / Ubuntu — official repos generally do not package Nerd Fonts
+# (Fedora has no package; Debian/Ubuntu availability varies by release)
 apt-cache search nerd | grep -i font
 ```
 
-If the distro has no package, install into the user font directory:
+On Fedora or distros without a package, install into the user font directory
+(or use `NerdFontsSymbolsOnly.zip` instead of `FiraCode.zip` to add only the
+glyphs as a fallback while keeping your existing monospace font):
 
 ```bash
 mkdir -p ~/.local/share/fonts
 curl -fsSLO https://github.com/ryanoasis/nerd-fonts/releases/latest/download/FiraCode.zip
 unzip -d ~/.local/share/fonts FiraCode.zip
+rm -f FiraCode.zip
 fc-cache -f
 ```
 
