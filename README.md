@@ -224,10 +224,11 @@ fallback while keeping your existing monospace font), install into the user
 font directory:
 
 ```bash
+archive=FiraCode.zip  # or NerdFontsSymbolsOnly.zip for glyph-only fallback
 mkdir -p ~/.local/share/fonts
-curl -fsSLO https://github.com/ryanoasis/nerd-fonts/releases/latest/download/FiraCode.zip
-unzip -d ~/.local/share/fonts FiraCode.zip
-rm -f FiraCode.zip
+curl -fsSLO "https://github.com/ryanoasis/nerd-fonts/releases/latest/download/$archive"
+unzip -d ~/.local/share/fonts "$archive"
+rm -f "$archive"
 fc-cache -f
 ```
 
