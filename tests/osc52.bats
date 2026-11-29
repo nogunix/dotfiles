@@ -87,3 +87,17 @@ teardown() {
   [ "$status" -eq 1 ]
   [[ "$output" == *"base64 is required"* ]]
 }
+
+@test "measures payload size in bytes, not characters" {
+  # "あいう" is 3 characters but 9 UTF-8 bytes, so a 5-byte limit must reject it.
+  run env OSC52_MAX_BYTES=5 "$OSC52" "あいう"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"refusing to copy 9 bytes (limit: 5)"* ]]
+}
+
+@test "preserves trailing newlines from stdin" {
+  run bash -c "printf 'hi\n\n' | '$OSC52'"
+  [ "$status" -eq 0 ]
+  # Base64 of "hi\n\n" is aGkKCg==.
+  [[ "$output" == *$'\e]52;c;aGkKCg=='* ]]
+}

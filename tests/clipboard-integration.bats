@@ -71,7 +71,7 @@ teardown() {
   unset WAYLAND_DISPLAY
   export SSH_TTY=/dev/pts/0
 
-  run bash -c "echo 'hello-osc52' | clipboard-copy"
+  run bash -c "printf 'hello-osc52' | clipboard-copy"
   [ "$status" -eq 0 ]
   # Base64 of 'hello-osc52' is 'aGVsbG8tb3NjNTI='
   [[ "$output" == *$'\e]52;c;aGVsbG8tb3NjNTI=\a'* ]]

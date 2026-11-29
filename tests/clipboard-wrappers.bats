@@ -347,3 +347,26 @@ STUB
   [[ "$(log)" == *"argv: --clipboard --input"* ]]
   [[ "$(log)" == *"stdin: kept"* ]]
 }
+
+@test "xclip and xsel delegate to clipboard-copy on pbcopy backend" {
+  local dir="$TEST_TMP/pb"
+  mkdir -p "$dir"
+  cp "$BIN_DIR"/* "$dir/"
+  stub_backend pbcopy
+  cat >"$dir/clipboard-backend" <<STUB
+#!/bin/bash
+printf 'pbcopy:%s/pbcopy\n' "$ISO"
+STUB
+  chmod +x "$dir/clipboard-backend"
+
+  run env -u DISPLAY -u WAYLAND_DISPLAY -u SSH_TTY -u SSH_CONNECTION -u TMUX \
+    PATH="$ISO" COPY_LOG="$COPY_LOG" /bin/bash -c "printf 'from-xclip' | '$dir/xclip' -selection clipboard"
+  [ "$status" -eq 0 ]
+  [[ "$(log)" == *"stdin: from-xclip"* ]]
+
+  : >"$COPY_LOG"
+  run env -u DISPLAY -u WAYLAND_DISPLAY -u SSH_TTY -u SSH_CONNECTION -u TMUX \
+    PATH="$ISO" COPY_LOG="$COPY_LOG" /bin/bash -c "printf 'from-xsel' | '$dir/xsel' --clipboard --input"
+  [ "$status" -eq 0 ]
+  [[ "$(log)" == *"stdin: from-xsel"* ]]
+}

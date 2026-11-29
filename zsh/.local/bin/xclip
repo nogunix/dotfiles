@@ -80,7 +80,7 @@ case "$backend_name" in
       "$backend_cmd" --clipboard --input
     fi
     ;;
-  wl-copy|osc52)
+  wl-copy|osc52|pbcopy)
     if ((${#files[@]} > 0)); then
       cat "${files[@]}" | "$self_dir/clipboard-copy"
     else
