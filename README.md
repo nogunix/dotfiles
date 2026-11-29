@@ -211,22 +211,31 @@ brew install --cask font-fira-code-nerd-font
 # Arch
 sudo pacman -S ttf-firacode-nerd
 
-# Fedora / Debian / Ubuntu — check for a packaged build first,
-# the names are not stable across releases
-dnf search nerd-fonts
+# Fedora (availability varies by release, e.g. cascadia-code-nf-fonts on Fedora 43+)
+sudo dnf install cascadia-code-nf-fonts
+
+# Debian / Ubuntu (availability varies by release)
 apt-cache search nerd | grep -i font
 ```
 
-If the distro has no package, install into the user font directory:
+If your distro release has no package (or you prefer another font such as
+`FiraCode.zip`, or `NerdFontsSymbolsOnly.zip` to add only the glyphs as a
+fallback while keeping your existing monospace font), install into the user
+font directory:
 
 ```bash
+archive=FiraCode.zip  # or NerdFontsSymbolsOnly.zip for glyph-only fallback
 mkdir -p ~/.local/share/fonts
-curl -fsSLO https://github.com/ryanoasis/nerd-fonts/releases/latest/download/FiraCode.zip
-unzip -d ~/.local/share/fonts FiraCode.zip
+curl -fsSLO "https://github.com/ryanoasis/nerd-fonts/releases/latest/download/$archive"
+unzip -d ~/.local/share/fonts "$archive"
+rm -f "$archive"
 fc-cache -f
 ```
 
-Then select the patched font in the terminal's profile. Over SSH the font is a
+If you installed a patched font such as `FiraCode.zip`, select it in the
+terminal's profile; if you installed `NerdFontsSymbolsOnly.zip`, keep your
+existing monospace font and configure `Symbols Nerd Font` as a fallback if your
+terminal or fontconfig does not pick it up automatically. Over SSH the font is a
 property of the *local* terminal, so install it on the machine you are sitting
 at, not on the remote host.
 
