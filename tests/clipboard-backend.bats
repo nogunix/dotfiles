@@ -116,7 +116,7 @@ teardown() {
 
 @test "handles empty PATH entries when searching for backends" {
   export WAYLAND_DISPLAY=wayland-0
-  PATH=":$STUB_BIN_DIR" run /bin/bash "$BIN_DIR/clipboard-backend"
+  run /bin/bash -c "cd '$STUB_BIN_DIR' && PATH=':' /bin/bash '$BIN_DIR/clipboard-backend'"
   [ "$status" -eq 0 ]
-  [[ "$output" == "wl-copy:"* ]]
+  [ "$output" = "wl-copy:./wl-copy" ]
 }
