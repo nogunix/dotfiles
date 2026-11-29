@@ -1,0 +1,120 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+# CodeRabbit configuration — https://docs.coderabbit.ai/reference/configuration
+language: en-US
+early_access: false
+
+reviews:
+  profile: chill
+  request_changes_workflow: false
+  high_level_summary: true
+  review_status: true
+  collapse_walkthrough: false
+  sequence_diagrams: false
+  poem: false
+
+  auto_review:
+    enabled: true
+    drafts: false
+    base_branches:
+      - main
+
+  # Generated / local-only files that should never be reviewed
+  path_filters:
+    - "!.claude/**"
+    - "!coverage/**"
+    - "!nvim/.config/nvim/lazy-lock.json"
+
+  path_instructions:
+    - path: "bootstrap.sh"
+      instructions: |
+        Entrypoint for install, stow, unstow, backup, and optional package
+        installation across dnf, apt-get, pacman, and brew.
+        - Must remain shellcheck-clean and portable (CI runs on macOS bash 3.2:
+          no mapfile, no associative arrays, no GNU readlink -f assumption).
+        - Preserve `NO_FOLD_DIRS` / `ensure_real_dirs` behavior: do not switch
+          to global `stow --no-folding`, and never remove symlinks pointing
+          outside the repo.
+        - When adding or changing default stow packages, keep `DEFAULT_STOW_PKGS`,
+          `README.md`, and `tests/bootstrap.bats` in sync.
+    - path: "zsh/.local/bin/**"
+      instructions: |
+        Extensionless clipboard and helper wrappers (`clip`, `clipboard-backend`,
+        `clipboard-copy`, `osc52-copy`, `xclip`, `xsel`).
+        - Must remain shellcheck-clean and POSIX/Bash-friendly.
+        - Backend priority belongs in `clipboard-backend` (`wl-copy` ->
+          `xclip`/`xsel` -> `osc52` for SSH/tmux -> `pbcopy` on local macOS ->
+          final `osc52` fallback). Do not bypass wrappers; OSC 52 is copy-only.
+    - path: "zsh/{.zshrc,.zshenv}"
+      instructions: |
+        - `zsh/.zshenv` runs for every zsh (scripts included): assignments only,
+          no subprocesses, no output, never probe `/home` on macOS (autofs),
+          and keep `skip_global_compinit=1`.
+        - `zsh/.zshrc`: agent shells are recognised only via `_zsh_agent_markers`
+          and must not load zinit, initialize zoxide, redraw the prompt, or
+          block (`PAGER`/`GIT_PAGER=cat`, `GIT_EDITOR=true`). Skip `zcompile`
+          when `~` is not writable.
+    - path: "nvim/.config/nvim/**/*.lua"
+      instructions: |
+        Lazy.nvim-based Neovim configuration (2-space indentation).
+        - `lua/plugins/mason.lua` must stay install-only (loads on `:Mason*` or
+          when a listed server binary is missing, never at startup).
+        - The reload poll in `init.lua` must check unmodified, existing file
+          buffers only.
+        - Ensure `lua_ls` diagnostics remain clean.
+    - path: "tmux/.config/tmux/**"
+      instructions: |
+        - No plugin manager (do not reintroduce TPM or tmux-powerline).
+        - `tmux.conf` must contain exactly one `#(...)` (the git chip); static
+          values (e.g. `os-label.sh`) belong in user options resolved once via
+          `run-shell`.
+        - `git-branch.sh` must escape `#` as `##` and emit `@git_pre` /
+          `@git_post` / `@git_none` references rather than raw colours.
+        - Focus mode (`prefix+F`) `resize-pane -Z` must stay guarded by
+          `window_zoomed_flag` in both directions.
+        - Adding or changing Nerd Font glyphs requires updating the table in
+          `README.md` ("Tmux").
+    - path: "tests/**"
+      instructions: |
+        Bats suites and shell helpers (`tests/run.sh`, `tests/lint.sh`,
+        `tests/coverage.sh`, `tests/nvim-headless.sh`).
+        - Must never mutate the working tree (copy into temp dirs).
+        - Must isolate `TMUX_TMPDIR` and `TMPDIR`/`XDG_STATE_HOME` inside temp
+          dirs (sandboxed environments mount `/tmp/tmux-$UID` and
+          `/tmp/nvim.$USER` with mode 0777).
+        - Use `env -u NAME`, never `env -i`, so kcov coverage tracing keeps
+          working.
+        - Skip permission-enforcement assertions when `id -u` is 0 (CI
+          containers run as root), and keep helpers compatible with macOS
+          bash 3.2.
+    - path: ".github/workflows/**"
+      instructions: |
+        GitHub Actions workflows. Pin action versions and keep least-privilege
+        `permissions`.
+    - path: "**/*.md"
+      instructions: |
+        Documentation (`README.md`, `AGENTS.md`). Verify commands, stow
+        packages, validation steps, and Nerd Font tables match the actual code.
+
+  tools:
+    shellcheck:
+      enabled: true
+    yamllint:
+      enabled: true
+    actionlint:
+      enabled: true
+    gitleaks:
+      enabled: true
+    markdownlint:
+      enabled: true
+    github-checks:
+      enabled: true
+      timeout_ms: 300000
+
+chat:
+  auto_reply: true
+
+knowledge_base:
+  code_guidelines:
+    enabled: true
+    filePatterns:
+      - "AGENTS.md"
