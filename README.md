@@ -228,7 +228,10 @@ rm -f FiraCode.zip
 fc-cache -f
 ```
 
-Then select the patched font in the terminal's profile. Over SSH the font is a
+If you installed a patched font such as `FiraCode.zip`, select it in the
+terminal's profile; if you installed `NerdFontsSymbolsOnly.zip`, keep your
+existing monospace font and configure `Symbols Nerd Font` as a fallback if your
+terminal or fontconfig does not pick it up automatically. Over SSH the font is a
 property of the *local* terminal, so install it on the machine you are sitting
 at, not on the remote host.
 
