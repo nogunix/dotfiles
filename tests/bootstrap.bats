@@ -82,7 +82,8 @@ teardown() {
 
 @test "fails when no supported package manager is found" {
   temp="$(mktemp -d)"
-  run env -i HOME="$temp" PATH="" /bin/bash "$BATS_TEST_DIRNAME/../bootstrap.sh" -p "nvim"
+  run env -u XDG_DATA_HOME -u XDG_CONFIG_HOME -u XDG_CACHE_HOME \
+    HOME="$temp" PATH="" /bin/bash "$BATS_TEST_DIRNAME/../bootstrap.sh" -p "nvim"
   [ "$status" -ne 0 ]
   [[ "$output" == *"No supported package manager found"* ]]
   rm -rf "$temp"
@@ -104,7 +105,8 @@ printf '%s\n' "$*" >> "$PM_LOG"
 STUB
   chmod +x "$isolated_bin/brew"
 
-  run env -i HOME="$HOME" PATH="$isolated_bin" PM_LOG="$PM_LOG" STOW_LOG="$STOW_LOG" /bin/bash "$BATS_TEST_DIRNAME/../bootstrap.sh" -p "nvim"
+  run env HOME="$HOME" PATH="$isolated_bin" PM_LOG="$PM_LOG" STOW_LOG="$STOW_LOG" \
+    /bin/bash "$BATS_TEST_DIRNAME/../bootstrap.sh" -p "nvim"
   [ "$status" -eq 0 ]
   brew_args="$(cat "$PM_LOG")"
   [[ "$brew_args" == "install git curl neovim tmux zsh" ]]
@@ -126,7 +128,8 @@ printf '%s\n' "$*" >> "$PM_LOG"
 STUB
   chmod +x "$isolated_bin/brew"
 
-  run env -i HOME="$HOME" PATH="$isolated_bin" PM_LOG="$PM_LOG" STOW_LOG="$STOW_LOG" /bin/bash "$BATS_TEST_DIRNAME/../bootstrap.sh" -p "ctags"
+  run env HOME="$HOME" PATH="$isolated_bin" PM_LOG="$PM_LOG" STOW_LOG="$STOW_LOG" \
+    /bin/bash "$BATS_TEST_DIRNAME/../bootstrap.sh" -p "ctags"
   [ "$status" -eq 0 ]
   brew_args="$(cat "$PM_LOG")"
   [[ "$brew_args" == *"install universal-ctags"* ]]
