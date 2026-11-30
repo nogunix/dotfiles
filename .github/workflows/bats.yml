@@ -112,17 +112,37 @@ jobs:
   # Coverage for shell needs kcov, which Ubuntu dropped after 22.04 but Fedora
   # still ships. kcov follows forks, so bootstrap.sh and the clipboard wrappers
   # are measured even though the tests execute them as subprocesses.
+  #
+  # kcov is built from source rather than taken from dnf: kcov 43 (the latest
+  # release, and what Fedora ships) misreads the $'...' string bats' `run`
+  # traces, then discards every trace line after it, so nearly every script a
+  # test starts through `run` went unmeasured (70.9% instead of 97.5%). The fix
+  # is upstream but unreleased; drop this step once a release carries it.
   coverage:
     name: coverage (fedora-latest)
     runs-on: ubuntu-latest
     container: fedora:latest
+    env:
+      KCOV_REF: 77119effc216ace03e4a160c329264b413de08f4
     steps:
       - name: Install dependencies
         run: |
           dnf -y install --setopt=install_weak_deps=False \
-            kcov bats git stow zsh tmux neovim \
+            bats git stow zsh tmux neovim \
             xclip xsel xorg-x11-server-Xvfb \
-            procps-ng findutils diffutils
+            procps-ng findutils diffutils \
+            cmake make gcc-c++ python3 elfutils-devel libcurl-devel \
+            binutils-devel zlib-devel openssl-devel
+
+      - name: Build kcov
+        run: |
+          git clone --quiet --filter=blob:none \
+            https://github.com/SimonKagstrom/kcov /tmp/kcov
+          git -C /tmp/kcov checkout --quiet "$KCOV_REF"
+          cmake -S /tmp/kcov -B /tmp/kcov/build -DCMAKE_BUILD_TYPE=Release
+          cmake --build /tmp/kcov/build -j"$(nproc)"
+          cmake --install /tmp/kcov/build
+          kcov --version
 
       - uses: actions/checkout@v7
 

@@ -146,7 +146,7 @@ bats tests/zsh-editor.bats           # EDITOR / VISUAL
 # Lint every shell script, including the extensionless wrappers
 tests/lint.sh
 
-# Coverage (needs kcov; Fedora packages it, Ubuntu no longer does)
+# Coverage (needs kcov newer than 43; CI builds a pinned upstream commit)
 tests/coverage.sh
 
 # Verify Neovim config and plugin startup headlessly
@@ -170,7 +170,10 @@ macos-latest: once with the system bash 3.2 and once with Homebrew bash first on
 Fedora. A `coverage` job runs the suite under kcov in a Fedora container and
 uploads the Cobertura report to Codecov; `codecov.yml` keeps both statuses
 informational, since much of `bootstrap.sh` only runs against a real package
-manager.
+manager. That job builds kcov from `KCOV_REF` instead of using Fedora's kcov 43,
+whose bash parser misreads the `$'...'` line bats' `run` traces and drops every
+trace line after it. Keep the pin until a kcov release carries the fix; if
+coverage suddenly falls by a third, check the kcov version first.
 
 Two consequences worth remembering when writing tests:
 

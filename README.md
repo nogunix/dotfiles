@@ -130,10 +130,17 @@ Coverage measures the shipped scripts, not the tests. kcov follows forks, so
 `bootstrap.sh` and the clipboard wrappers are counted even though the suite
 runs them as subprocesses. It is reported as a signal, never as a gate.
 
+The job builds kcov from a pinned upstream commit: kcov 43, the latest release
+and Fedora's package, drops every line traced after bats' `run`, which hid most
+of the suite (70.9% instead of 97.5%). `tests/coverage.sh` warns when it finds
+kcov 43 or older.
+
 What is left uncovered is deliberate: the `pbcopy` arm of `clipboard-copy`
 needs a real macOS pasteboard (the macOS jobs exercise it, but coverage only
 runs on Fedora), and two `return 1` arms in `bootstrap.sh` are unreachable
-defensive code.
+defensive code. The wrappers' "invoked without a path" branch is tested, but
+kcov cannot attribute a slashless `BASH_SOURCE` to its file, so it shows as
+missed.
 
 ## Neovim
 
