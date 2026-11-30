@@ -14,7 +14,7 @@ out_dir="${1:-$repo_root/coverage}"
 
 command -v kcov >/dev/null || {
   printf 'tests/coverage.sh: kcov is not installed\n' >&2
-  printf '  Fedora: dnf install kcov\n' >&2
+  printf '  Fedora: dnf install kcov (43 undercounts; build >43 from source)\n' >&2
   printf '  macOS:  not packaged; run this on Linux\n' >&2
   exit 127
 }
@@ -23,12 +23,27 @@ command -v bats >/dev/null || {
   exit 127
 }
 
+# kcov 43 and earlier lose every line traced after bats' `run` (they misread the
+# $'...' string it traces), so most of the suite would silently not count.
+# The run still works, so warn rather than refuse.
+kcov_version="$(kcov --version 2>/dev/null || true)"
+kcov_major="${kcov_version##* }"
+kcov_major="${kcov_major#v}"
+kcov_major="${kcov_major%%[!0-9]*}"
+if [ -n "$kcov_major" ] && [ "$kcov_major" -lt 44 ]; then
+  printf 'tests/coverage.sh: warning: %s undercounts scripts started via bats run;\n' "$kcov_version" >&2
+  printf '  build kcov from source (see the coverage job in .github/workflows/bats.yml)\n' >&2
+fi
+
 rm -rf "$out_dir"
 mkdir -p "$out_dir"
 
 # The suite itself is excluded: what matters is how much of the shipped
 # scripts the tests reach, not how much of the tests ran.
+# --bash-handle-sh-invocation: tmux's git-branch.sh is #!/bin/sh, which kcov
+# otherwise never traces.
 kcov \
+  --bash-handle-sh-invocation \
   --include-path="$repo_root" \
   --exclude-path="$repo_root/tests,$repo_root/.git,$out_dir" \
   "$out_dir" \
