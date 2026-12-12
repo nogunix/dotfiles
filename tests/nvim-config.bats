@@ -104,3 +104,120 @@ probe() {
   run cat "$OUT"
   [ "$output" = "local edit" ]
 }
+
+# Run Lua against the repo's nvim runtimepath without loading lazy.nvim, so
+# standalone modules (like lua/clipboard.lua) are tested even without plugins.
+# Defer execution with vim.schedule so Neovim finishes startup (starting == 0),
+# which is when 'clipboard=unnamedplus' starts dispatching to the provider.
+probe_bare() {
+  local lua="$1"
+  shift
+  OUT="$NVIM_TMP/out"
+  printf '%s\n' \
+    "vim.opt.rtp:prepend('$REPO_ROOT/nvim/.config/nvim')" \
+    "vim.schedule(function()" \
+    "  local out = {}" \
+    "  local ok, err = pcall(function()" "$lua" "  end)" \
+    "  if not ok then out = { 'probe error: ' .. tostring(err) } end" \
+    "  vim.fn.writefile(out, '$OUT')" \
+    "  vim.cmd('qa!')" \
+    "end)" >"$NVIM_TMP/probe_bare.lua"
+  "$@" nvim --headless -u NONE "+luafile $NVIM_TMP/probe_bare.lua" >/dev/null 2>&1 || true
+  [ -f "$OUT" ]
+}
+
+@test "clipboard uses copy-only OSC 52 outside tmux over SSH and keeps yy/p working" {
+  command -v nvim >/dev/null || skip "nvim not installed"
+
+  probe_bare "
+    local sent = {}
+    vim.api.nvim_ui_send = function(seq) table.insert(sent, seq) end
+    require('clipboard').setup()
+    vim.opt.clipboard = 'unnamedplus'
+    out[1] = vim.g.clipboard and vim.g.clipboard.name or 'nil'
+    out[2] = vim.fn['provider#clipboard#Executable']()
+    vim.api.nvim_buf_set_lines(0, 0, -1, false, { 'hello osc52' })
+    vim.cmd('normal! yy')
+    vim.cmd('normal! p')
+    local lines = vim.api.nvim_buf_get_lines(0, 0, -1, false)
+    out[3] = table.concat(lines, '|')
+    out[4] = sent[1] or ''
+  " env -u WAYLAND_DISPLAY -u DISPLAY -u TMUX SSH_TTY=/dev/pts/0
+
+  run cat "$OUT"
+  [ "${lines[0]}" = "OSC 52 (copy-only)" ]
+  [ "${lines[1]}" = "OSC 52 (copy-only)" ]
+  [ "${lines[2]}" = "hello osc52|hello osc52" ]
+  local expected_b64
+  expected_b64="$(printf 'hello osc52\n' | base64 | tr -d '\r\n')"
+  [[ "${lines[3]}" == *"]52;c;${expected_b64}"* ]]
+}
+
+@test "clipboard leaves tmux provider alone when inside tmux" {
+  command -v nvim >/dev/null || skip "nvim not installed"
+  local stub_bin="$NVIM_TMP/bin-tmux"
+  mkdir -p "$stub_bin"
+  printf '#!/bin/sh\necho "tmux 3.4"\n' >"$stub_bin/tmux"
+  chmod +x "$stub_bin/tmux"
+
+  probe_bare "
+    require('clipboard').setup()
+    out[1] = vim.g.clipboard == nil and 'unset' or vim.g.clipboard.name
+  " env -u WAYLAND_DISPLAY -u DISPLAY SSH_TTY=/dev/pts/0 TMUX=/tmp/tmux-test,1,0 PATH="$stub_bin:$PATH"
+
+  run cat "$OUT"
+  [ "$output" = "unset" ]
+}
+
+@test "clipboard leaves Wayland provider alone when WAYLAND_DISPLAY and wl-clipboard exist" {
+  command -v nvim >/dev/null || skip "nvim not installed"
+  local stub_bin="$NVIM_TMP/bin-wayland"
+  mkdir -p "$stub_bin"
+  printf '#!/bin/sh\nexit 0\n' >"$stub_bin/wl-copy"
+  printf '#!/bin/sh\nexit 0\n' >"$stub_bin/wl-paste"
+  chmod +x "$stub_bin/wl-copy" "$stub_bin/wl-paste"
+
+  probe_bare "
+    require('clipboard').setup()
+    out[1] = vim.g.clipboard == nil and 'unset' or vim.g.clipboard.name
+  " env -u DISPLAY -u TMUX SSH_TTY=/dev/pts/0 WAYLAND_DISPLAY=wayland-0 PATH="$stub_bin:$PATH"
+
+  run cat "$OUT"
+  [ "$output" = "unset" ]
+}
+
+@test "clipboard falls back to OSC 52 when DISPLAY is set but only xclip/xsel wrappers exist" {
+  command -v nvim >/dev/null || skip "nvim not installed"
+  local wrapper_bin="$NVIM_TMP/bin-wrappers"
+  local nvim_only_bin="$NVIM_TMP/bin-nvim"
+  mkdir -p "$wrapper_bin" "$nvim_only_bin"
+  printf '#!/bin/sh\nexit 0\n' >"$wrapper_bin/clipboard-backend"
+  printf '#!/bin/sh\nexit 0\n' >"$wrapper_bin/xclip"
+  printf '#!/bin/sh\nexit 0\n' >"$wrapper_bin/xsel"
+  chmod +x "$wrapper_bin/clipboard-backend" "$wrapper_bin/xclip" "$wrapper_bin/xsel"
+  ln -s "$(command -v nvim)" "$nvim_only_bin/nvim"
+
+  probe_bare "
+    require('clipboard').setup()
+    out[1] = vim.g.clipboard and vim.g.clipboard.name or 'unset'
+  " env -u WAYLAND_DISPLAY -u TMUX SSH_TTY=/dev/pts/0 DISPLAY=:99 PATH="$wrapper_bin:$nvim_only_bin"
+
+  run cat "$OUT"
+  [ "$output" = "OSC 52 (copy-only)" ]
+}
+
+@test "clipboard leaves X11 provider alone when DISPLAY and a real xclip exist" {
+  command -v nvim >/dev/null || skip "nvim not installed"
+  local real_bin="$NVIM_TMP/bin-x11"
+  mkdir -p "$real_bin"
+  printf '#!/bin/sh\nexit 0\n' >"$real_bin/xclip"
+  chmod +x "$real_bin/xclip"
+
+  probe_bare "
+    require('clipboard').setup()
+    out[1] = vim.g.clipboard == nil and 'unset' or vim.g.clipboard.name
+  " env -u WAYLAND_DISPLAY -u TMUX SSH_TTY=/dev/pts/0 DISPLAY=:99 PATH="$real_bin:$PATH"
+
+  run cat "$OUT"
+  [ "$output" = "unset" ]
+}
