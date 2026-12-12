@@ -131,7 +131,9 @@ probe_bare() {
 
   probe_bare "
     local sent = {}
+    -- Neovim 0.11+ sends OSC 52 via nvim_ui_send; 0.10 uses nvim_chan_send(stderr).
     vim.api.nvim_ui_send = function(seq) table.insert(sent, seq) end
+    vim.api.nvim_chan_send = function(_, seq) table.insert(sent, seq) end
     require('clipboard').setup()
     vim.opt.clipboard = 'unnamedplus'
     out[1] = vim.g.clipboard and vim.g.clipboard.name or 'nil'
