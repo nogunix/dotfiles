@@ -188,6 +188,26 @@ probe_bare() {
   [ "$output" = "unset" ]
 }
 
+@test "clipboard falls back to OSC 52 when wl-copy exists without wl-paste" {
+  command -v nvim >/dev/null || skip "nvim not installed"
+  local minimal_bin="$NVIM_TMP/bin-wl-copy-only"
+  mkdir -p "$minimal_bin"
+  printf '#!/bin/sh\nexit 0\n' >"$minimal_bin/wl-copy"
+  chmod +x "$minimal_bin/wl-copy"
+  ln -s "$(command -v nvim)" "$minimal_bin/nvim"
+  ln -s "$(command -v env)" "$minimal_bin/env"
+  ln -s "$(command -v bash)" "$minimal_bin/bash"
+
+  probe_bare "
+    require('clipboard').setup()
+    out[1] = vim.g.clipboard and vim.g.clipboard.name or 'unset'
+  " env -u DISPLAY -u TMUX SSH_TTY=/dev/pts/0 WAYLAND_DISPLAY=wayland-0 \
+    PATH="$REPO_ROOT/zsh/.local/bin:$minimal_bin"
+
+  run cat "$OUT"
+  [ "$output" = "OSC 52 (copy-only)" ]
+}
+
 @test "clipboard falls back to OSC 52 when DISPLAY is set but only xclip/xsel wrappers exist" {
   command -v nvim >/dev/null || skip "nvim not installed"
   local minimal_bin="$NVIM_TMP/bin-minimal"

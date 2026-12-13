@@ -24,6 +24,10 @@ function M.should_use_osc52()
 
   local backend = backend_from_helper()
   if backend ~= nil then
+    -- Neovim's built-in Wayland provider requires both wl-copy and wl-paste.
+    if backend == 'wl-copy' then
+      return vim.fn.executable('wl-paste') ~= 1
+    end
     return backend == 'osc52'
   end
 
