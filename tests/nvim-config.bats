@@ -190,19 +190,17 @@ probe_bare() {
 
 @test "clipboard falls back to OSC 52 when DISPLAY is set but only xclip/xsel wrappers exist" {
   command -v nvim >/dev/null || skip "nvim not installed"
-  local wrapper_bin="$NVIM_TMP/bin-wrappers"
-  local nvim_only_bin="$NVIM_TMP/bin-nvim"
-  mkdir -p "$wrapper_bin" "$nvim_only_bin"
-  printf '#!/bin/sh\nexit 0\n' >"$wrapper_bin/clipboard-backend"
-  printf '#!/bin/sh\nexit 0\n' >"$wrapper_bin/xclip"
-  printf '#!/bin/sh\nexit 0\n' >"$wrapper_bin/xsel"
-  chmod +x "$wrapper_bin/clipboard-backend" "$wrapper_bin/xclip" "$wrapper_bin/xsel"
-  ln -s "$(command -v nvim)" "$nvim_only_bin/nvim"
+  local minimal_bin="$NVIM_TMP/bin-minimal"
+  mkdir -p "$minimal_bin"
+  ln -s "$(command -v nvim)" "$minimal_bin/nvim"
+  ln -s "$(command -v env)" "$minimal_bin/env"
+  ln -s "$(command -v bash)" "$minimal_bin/bash"
 
   probe_bare "
     require('clipboard').setup()
     out[1] = vim.g.clipboard and vim.g.clipboard.name or 'unset'
-  " env -u WAYLAND_DISPLAY -u TMUX SSH_TTY=/dev/pts/0 DISPLAY=:99 PATH="$wrapper_bin:$nvim_only_bin"
+  " env -u WAYLAND_DISPLAY -u TMUX SSH_TTY=/dev/pts/0 DISPLAY=:99 \
+    PATH="$REPO_ROOT/zsh/.local/bin:$minimal_bin"
 
   run cat "$OUT"
   [ "$output" = "OSC 52 (copy-only)" ]
@@ -218,8 +216,24 @@ probe_bare() {
   probe_bare "
     require('clipboard').setup()
     out[1] = vim.g.clipboard == nil and 'unset' or vim.g.clipboard.name
-  " env -u WAYLAND_DISPLAY -u TMUX SSH_TTY=/dev/pts/0 DISPLAY=:99 PATH="$real_bin:$PATH"
+  " env -u WAYLAND_DISPLAY -u TMUX SSH_TTY=/dev/pts/0 DISPLAY=:99 \
+    PATH="$REPO_ROOT/zsh/.local/bin:$real_bin:$PATH"
 
   run cat "$OUT"
   [ "$output" = "unset" ]
+}
+
+@test "clipboard still falls back to OSC 52 when clipboard-backend is not on PATH" {
+  command -v nvim >/dev/null || skip "nvim not installed"
+  local minimal_bin="$NVIM_TMP/bin-no-helper"
+  mkdir -p "$minimal_bin"
+  ln -s "$(command -v nvim)" "$minimal_bin/nvim"
+
+  probe_bare "
+    require('clipboard').setup()
+    out[1] = vim.g.clipboard and vim.g.clipboard.name or 'unset'
+  " env -u WAYLAND_DISPLAY -u DISPLAY -u TMUX SSH_TTY=/dev/pts/0 PATH="$minimal_bin"
+
+  run cat "$OUT"
+  [ "$output" = "OSC 52 (copy-only)" ]
 }

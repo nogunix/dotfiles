@@ -1,30 +1,42 @@
 local M = {}
 
--- Look for an executable on PATH outside the directory containing our
--- clipboard wrappers (identified by the sibling clipboard-backend script).
-local function has_real_cmd(name)
-  for _, dir in ipairs(vim.split(vim.env.PATH or '', ':', { plain = true })) do
-    if dir ~= '' then
-      local path = dir .. '/' .. name
-      if vim.fn.executable(path) == 1 and not vim.uv.fs_stat(dir .. '/clipboard-backend') then
-        return true
-      end
-    end
+-- Delegate backend selection to zsh/.local/bin/clipboard-backend so the
+-- priority order stays in a single place. Returns nil when the helper is not
+-- on PATH or fails, allowing a minimal fallback below.
+local function backend_from_helper()
+  if vim.fn.executable('clipboard-backend') ~= 1 then
+    return nil
   end
-  return false
+  local out = vim.fn.system({ 'clipboard-backend' })
+  if vim.v.shell_error ~= 0 then
+    return nil
+  end
+  return (out:match('^([^:\r\n]+):'))
 end
 
 function M.should_use_osc52()
+  -- Inside tmux, leave g:clipboard unset so Neovim picks a native display
+  -- provider when present or its built-in tmux provider (load-buffer -w /
+  -- save-buffer) otherwise, preserving tmux paste-buffer integration.
+  if (vim.env.TMUX or '') ~= '' and vim.fn.executable('tmux') == 1 then
+    return false
+  end
+
+  local backend = backend_from_helper()
+  if backend ~= nil then
+    return backend == 'osc52'
+  end
+
+  -- Fallback when clipboard-backend is not on PATH (e.g. nvim stowed alone).
   local is_ssh = (vim.env.SSH_TTY or '') ~= '' or (vim.env.SSH_CONNECTION or '') ~= ''
   local has_wayland = (vim.env.WAYLAND_DISPLAY or '') ~= ''
     and vim.fn.executable('wl-copy') == 1
     and vim.fn.executable('wl-paste') == 1
   local has_x11 = (vim.env.DISPLAY or '') ~= ''
-    and (has_real_cmd('xclip') or has_real_cmd('xsel'))
-  local has_tmux = (vim.env.TMUX or '') ~= '' and vim.fn.executable('tmux') == 1
+    and (vim.fn.executable('xclip') == 1 or vim.fn.executable('xsel') == 1)
   local has_local_mac = vim.fn.has('mac') == 1 and not is_ssh
 
-  return not (has_wayland or has_x11 or has_tmux or has_local_mac)
+  return not (has_wayland or has_x11 or has_local_mac)
 end
 
 -- Use Neovim's built-in OSC 52 provider (copy-only) when no native clipboard
