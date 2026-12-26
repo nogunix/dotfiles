@@ -105,6 +105,16 @@ tests/lint.sh         # shellcheck every shell script, incl. the extensionless o
 tests/run.sh --strict # additionally fail if any test skipped
 tests/coverage.sh     # the suite under kcov, with a per-file coverage report
 tests/nvim-headless.sh  # install/load the Neovim plugins headlessly
+tests/commit-msg.sh --range origin/main..HEAD  # commit message format
+```
+
+Commit messages follow the format in `AGENTS.md` ("Commit Messages"): a
+subject of at most 72 characters, a blank line, and a body wrapped at 72.
+CI checks every new commit; to check each one as you write it, use the
+script as a local hook:
+
+```bash
+ln -s ../../tests/commit-msg.sh .git/hooks/commit-msg
 ```
 
 Most of the suite guards behaviour that only exists when the real tools are

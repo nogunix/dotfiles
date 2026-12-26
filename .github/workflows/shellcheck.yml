@@ -41,3 +41,34 @@ jobs:
 
       - name: Run shellcheck
         run: tests/lint.sh
+
+  # Only the commits this push or pull request adds: history from before
+  # tests/commit-msg.sh existed is left as it is. A force push whose old tip
+  # is gone, or the first push of a branch, has nothing to compare against.
+  commit-messages:
+    name: commit messages
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Check commit messages
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
+        run: |
+          if [ "$EVENT" = pull_request ]; then
+            range="$PR_BASE..$PR_HEAD"
+          elif [ "$EVENT" = push ] && [ -n "$BEFORE" ] &&
+               [ "$BEFORE" != 0000000000000000000000000000000000000000 ] &&
+               git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            range="$BEFORE..$AFTER"
+          else
+            echo "No base to compare against; skipping."
+            exit 0
+          fi
+          tests/commit-msg.sh --range "$range"
