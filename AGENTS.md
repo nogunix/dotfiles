@@ -19,8 +19,8 @@ Treat it as an operational repo, not just a collection of config files.
 - `tmux/.config/tmux/`: `tmux.conf` (behavior, clipboard integration and the
   status bar) plus the two helpers it calls, `os-label.sh` and `git-branch.sh`.
 - `tests/`: Bats coverage for bootstrap, stow, clipboard, tmux and config
-  portability, plus `run.sh` (suite + skip report), `lint.sh` (shellcheck) and
-  `coverage.sh` (kcov).
+  portability, plus `run.sh` (suite + skip report), `lint.sh` (shellcheck),
+  `coverage.sh` (kcov) and `commit-msg.sh` (commit message format).
 
 ## Change Rules
 
@@ -142,9 +142,13 @@ bats tests/tmux-config.bats
 bats tests/nvim-config.bats          # LSP startup, reload poll; skips without plugins
 bats tests/zsh-agent.bats            # agent-shell mode and .zshenv PATH
 bats tests/zsh-editor.bats           # EDITOR / VISUAL
+bats tests/commit-msg.bats           # the commit message checker itself
 
 # Lint every shell script, including the extensionless wrappers
 tests/lint.sh
+
+# Check the commit messages you are about to push
+tests/commit-msg.sh --range origin/main..HEAD
 
 # Coverage (needs kcov newer than 43; CI builds a pinned upstream commit)
 tests/coverage.sh
@@ -167,7 +171,8 @@ prints the skip list; `tests/run.sh --strict` turns any skip into a failure.
 and fedora-rawhide (container jobs — GitHub has no Fedora runner), and twice on
 macos-latest: once with the system bash 3.2 and once with Homebrew bash first on
 `PATH`. `.github/workflows/shellcheck.yml` runs `tests/lint.sh` on Ubuntu and
-Fedora. A `coverage` job runs the suite under kcov in a Fedora container and
+Fedora, and `tests/commit-msg.sh` over the commits a push or pull request
+adds. A `coverage` job runs the suite under kcov in a Fedora container and
 uploads the Cobertura report to Codecov; `codecov.yml` keeps both statuses
 informational, since much of `bootstrap.sh` only runs against a real package
 manager. That job builds kcov from `KCOV_REF` instead of using Fedora's kcov 43,
@@ -205,7 +210,45 @@ that stows, backs up, or writes files must do the same: a regression in
 
 - **Shell**: Use `#!/usr/bin/env bash` for scripts requiring bashisms, or `#!/bin/sh` for pure POSIX. Always use `set -euo pipefail`.
 - **Lua**: Follow standard Neovim Lua conventions. Use 2-space indentation.
-- **Git**: Use descriptive commit messages. Propose a draft before committing.
+- **Git**: Use descriptive commit messages in the format below. Propose a
+  draft before committing.
+
+### Commit Messages
+
+CI runs `tests/commit-msg.sh` over every commit a push or pull request
+adds. Older history predates the rule and is left as it is; do not rewrite
+published commits to fix it.
+
+Checked by `tests/commit-msg.sh`:
+
+- The subject is at most 72 characters. `Revert "..."`, `fixup!`,
+  `squash!` and `amend!` subjects are exempt, since git builds them.
+- One blank line, then a body wrapped at 72 characters. Write `git commit -m`
+  bodies pre-wrapped; nothing reflows them later.
+- Paragraphs are separated by exactly one blank line.
+- Bullets start with `- `, continue with a two-space hanging indent, and
+  have no blank lines between items of one list.
+- Exempt from the width limit: lines indented four or more spaces (quoted
+  output, tables of numbers), lines holding a URL, and trailers such as
+  `Co-Authored-By:` in the final paragraph.
+
+Left to review, not checked:
+
+- The subject follows Conventional Commits (`type(scope): summary`) and has
+  no trailing period.
+
+```text
+fix(scope): say what changed in at most 72 characters
+
+Explain why, wrapped at 72 characters. A second paragraph follows one
+blank line.
+
+- a bullet that runs long enough to wrap continues with a two-space
+  hanging indent
+- the next bullet follows directly
+
+Co-Authored-By: ...
+```
 
 ## Documentation
 
