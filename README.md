@@ -122,7 +122,8 @@ installed, so `tests/run.sh` prints which tests skipped and why — a job missin
 `zsh`, `nvim`, `tmux`, `stow` or a clipboard otherwise passes while testing
 almost nothing.
 
-CI runs it on:
+CI runs it for every pull request and every push to `main` (a branch without
+a pull request can be run by hand from the Actions tab):
 
 | Job | What it adds |
 |-----|--------------|

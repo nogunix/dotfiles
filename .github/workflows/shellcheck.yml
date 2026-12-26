@@ -1,7 +1,12 @@
 name: Lint
 
+# Branches are checked through their pull request; pushing them as well ran
+# every job twice, and the duplicate macOS jobs alone were enough to leave
+# some unassigned when hosted macOS runners were short. The concurrency
+# group cannot merge the two: github.ref differs between the events.
 on:
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
 

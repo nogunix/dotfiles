@@ -180,6 +180,12 @@ whose bash parser misreads the `$'...'` line bats' `run` traces and drops every
 trace line after it. Keep the pin until a kcov release carries the fix; if
 coverage suddenly falls by a third, check the kcov version first.
 
+Both workflows run on pull requests and on pushes to `main` only, so a
+branch is tested once you open its pull request (or by hand through
+`workflow_dispatch`). Do not add back `push` for every branch: each push
+then ran every job twice, and hosted macOS runners are scarce enough that
+the duplicates were left unassigned and failed without running a step.
+
 Two consequences worth remembering when writing tests:
 
 - Container jobs run as **root**, so anything asserting that a permission bit is
