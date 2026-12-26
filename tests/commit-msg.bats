@@ -120,13 +120,24 @@ EOF
   [[ "$output" == *":4: indent a bullet's continuation by two spaces"* ]]
 }
 
+@test "rejects a three-space continuation, allows quoted output in a bullet" {
+  printf 'subject\n\n- one that wraps\n   three spaces in\n' >"$MSG"
+  run "$CHECK" "$MSG"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *":4: indent a bullet's continuation by two spaces"* ]]
+
+  printf 'subject\n\n- one with output:\n    $ quoted %s\n' "$(repeat q 80)" >"$MSG"
+  run "$CHECK" "$MSG"
+  [ "$status" -eq 0 ]
+}
+
 @test "allows a paragraph after a list" {
   printf 'subject\n\n- one\n- two\n\nA closing paragraph.\n' >"$MSG"
   run "$CHECK" "$MSG"
   [ "$status" -eq 0 ]
 }
 
-@test "ignores what git strips: comments, scissors, trailing blanks" {
+@test "a hook message drops what git strips: comments, scissors, blanks" {
   cat >"$MSG" <<EOF
 subject
 
@@ -144,7 +155,10 @@ EOF
   command -v git >/dev/null || skip "git is not installed"
   local repo="$TEST_TMP/repo"
   git init -q "$repo"
-  g() { git -C "$repo" -c user.name=t -c user.email=t@example.com "$@"; }
+  g() {
+    git -C "$repo" -c user.name=t -c user.email=t@example.com \
+      -c commit.gpgsign=false "$@"
+  }
 
   g commit -q --allow-empty -m 'chore: root'
   g commit -q --allow-empty -m 'fix: good one'
@@ -166,4 +180,45 @@ EOF
   run "$CHECK"
   [ "$status" -eq 2 ]
   [[ "$output" == *"--range A..B"* ]]
+}
+
+# Shared by the --range tests: a throwaway repo with signing forced off, so a
+# developer's commit.gpgsign cannot break the fixture commits.
+make_repo() {
+  REPO="$TEST_TMP/repo"
+  git init -q "$REPO"
+  cd "$REPO"
+  git config user.name t
+  git config user.email t@example.com
+  git config commit.gpgsign false
+  git commit -q --allow-empty -m 'chore: root'
+}
+
+@test "--range checks the recorded message without stripping # lines" {
+  command -v git >/dev/null || skip "git is not installed"
+  make_repo
+  # `git commit -m` keeps a #-line, so it is part of the recorded body.
+  git commit -q --allow-empty -m 'fix: hidden' -m "# $(repeat h 80)"
+
+  run "$CHECK" --range HEAD~1..HEAD
+  [ "$status" -eq 1 ]
+  [[ "$output" == *":3: line is 82 characters (max 72)" ]]
+}
+
+@test "--range fails on a range git cannot resolve" {
+  command -v git >/dev/null || skip "git is not installed"
+  make_repo
+
+  run "$CHECK" --range does-not-exist..HEAD
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"cannot resolve range does-not-exist..HEAD"* ]]
+}
+
+@test "--range accepts an empty range" {
+  command -v git >/dev/null || skip "git is not installed"
+  make_repo
+
+  run "$CHECK" --range HEAD..HEAD
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"0 commit(s) in HEAD..HEAD ok"* ]]
 }

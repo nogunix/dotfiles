@@ -12,8 +12,17 @@
 #     more spaces or a tab (quoted output), lines holding a URL, and trailers
 #     (Co-Authored-By: ...) in the final paragraph
 #   - no runs of blank lines
-#   - a bullet's continuation lines are indented two spaces, and bullets in
-#     one list are not separated by blank lines
+#   - a bullet's continuation lines are indented two spaces (four or more is
+#     quoted output), and bullets in one list are not separated by blanks
+#   - Revert "...", fixup!, squash! and amend! subjects may run long
+#
+# Conventional Commits syntax and the no-trailing-period rule are left to
+# review; this script checks layout only.
+#
+# A FILE given directly is treated as a commit-msg hook argument: comment
+# lines and everything from the scissors line on are dropped first, as
+# git's default editor cleanup would. --range checks the recorded message
+# exactly, since `git commit -m` / `-F` keep such lines.
 #
 # Width is counted in characters, not bytes: every message is measured under
 # LC_ALL=C with UTF-8 continuation bytes removed, so an em dash counts as one
@@ -25,15 +34,16 @@ export LC_ALL=C
 readonly MAX=72
 
 # Print one problem per line as "<label>:<line>: <message>"; return 1 if any.
+# check_message LABEL FILE STRIP: STRIP=1 drops comments and the scissors part.
 check_message() {
-  local label="$1" file="$2"
+  local label="$1" file="$2" strip="$3"
   local -a lines=() widths=()
   local line n i rc=0
 
   # Drop what git strips before committing (comment lines, and everything
   # from the scissors line on) so the hook sees what will be recorded.
   while IFS= read -r line || [ -n "$line" ]; do
-    case "$line" in
+    (( strip )) && case "$line" in
       '# ------------------------ >8 ------------------------'*) break ;;
       '#'*) continue ;;
     esac
@@ -105,7 +115,8 @@ check_message() {
 
     if [[ "$line" == '- '* ]]; then
       in_bullet=1
-    elif (( in_bullet )) && (( i < trailers_from )) && [[ "$line" != '  '* ]]; then
+    elif (( in_bullet )) && (( i < trailers_from )) &&
+         [[ "$line" != '  '* || ( "$line" == '   '* && "$line" != '    '* ) ]]; then
       printf '%s:%s: indent a bullet'\''s continuation by two spaces\n' \
         "$label" $(( i + 1 ))
       rc=1
@@ -130,12 +141,19 @@ case "${1:-}" in
     range="${2:?usage: tests/commit-msg.sh --range A..B}"
     tmp="$(mktemp "${TMPDIR:-/tmp}/commit-msg.XXXXXX")"
     trap 'rm -f "$tmp"' EXIT
+    # Resolve the list first: a failure inside a process substitution would
+    # be lost, and an unknown range would then pass as "0 commit(s) ok".
+    commits="$(git rev-list --no-merges --reverse "$range")" || {
+      printf 'commit-msg: cannot resolve range %s\n' "$range" >&2
+      exit 2
+    }
     rc=0 count=0
     while IFS= read -r sha; do
+      [ -n "$sha" ] || continue
       count=$(( count + 1 ))
       git log -1 --format=%B "$sha" >"$tmp"
-      check_message "$(git rev-parse --short "$sha")" "$tmp" || rc=1
-    done < <(git rev-list --no-merges --reverse "$range")
+      check_message "$(git rev-parse --short "$sha")" "$tmp" 0 || rc=1
+    done <<<"$commits"
     if (( rc == 0 )); then
       printf 'commit-msg: %s commit(s) in %s ok\n' "$count" "$range"
     fi
@@ -146,6 +164,6 @@ case "${1:-}" in
     exit 2
     ;;
   *)
-    check_message "$1" "$1"
+    check_message "$1" "$1" 1
     ;;
 esac

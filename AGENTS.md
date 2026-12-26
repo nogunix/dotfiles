@@ -215,12 +215,14 @@ that stows, backs up, or writes files must do the same: a regression in
 
 ### Commit Messages
 
-`tests/commit-msg.sh` enforces this, and CI runs it over every commit a push
-or pull request adds. Older history predates the rule and is left as it is;
-do not rewrite published commits to fix it.
+CI runs `tests/commit-msg.sh` over every commit a push or pull request
+adds. Older history predates the rule and is left as it is; do not rewrite
+published commits to fix it.
 
-- Subject: Conventional Commits (`type(scope): summary`), at most 72
-  characters, no trailing period.
+Checked by `tests/commit-msg.sh`:
+
+- The subject is at most 72 characters. `Revert "..."`, `fixup!`,
+  `squash!` and `amend!` subjects are exempt, since git builds them.
 - One blank line, then a body wrapped at 72 characters. Write `git commit -m`
   bodies pre-wrapped; nothing reflows them later.
 - Paragraphs are separated by exactly one blank line.
@@ -229,6 +231,11 @@ do not rewrite published commits to fix it.
 - Exempt from the width limit: lines indented four or more spaces (quoted
   output, tables of numbers), lines holding a URL, and trailers such as
   `Co-Authored-By:` in the final paragraph.
+
+Left to review, not checked:
+
+- The subject follows Conventional Commits (`type(scope): summary`) and has
+  no trailing period.
 
 ```text
 fix(scope): say what changed in at most 72 characters
