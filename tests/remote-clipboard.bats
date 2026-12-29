@@ -12,7 +12,7 @@ setup() {
 
   # Keep the host's own clip-listen (if any) out of every test.
   export XDG_RUNTIME_DIR="$TEST_TMP"
-  unset CLIP_REMOTE_SOCKET CLIP_REMOTE_PORT CLIP_REMOTE_HOST CLIP_REMOTE_DISABLE
+  unset CLIP_REMOTE_SOCKET CLIP_REMOTE_PORT CLIP_REMOTE_HOST CLIP_REMOTE_DISABLE CLIP_REMOTE_PROBE
 
   SAVE_HELPER="$TEST_TMP/save-copy"
   printf '#!/usr/bin/env bash\ncat >"%s"\n' "$OUT_FILE" >"$SAVE_HELPER"
@@ -128,6 +128,22 @@ remote_env() {
   run env CLIP_REMOTE_SOCKET="$SOCK_PATH" "$BIN_DIR/remote-copy" --probe
   [ "$status" -eq 1 ]
   [ -z "$output" ]
+}
+
+@test "remote-copy --no-fallback fails quietly when no listener answers" {
+  start_silent_listener
+
+  run env CLIP_REMOTE_SOCKET="$SOCK_PATH" "$BIN_DIR/remote-copy" --no-fallback "lost"
+  [ "$status" -eq 1 ]
+  [[ "$output" != *$'\e]52'* ]]
+}
+
+@test "remote-copy --no-fallback still delivers to a live listener" {
+  start_unix_listener
+
+  run env CLIP_REMOTE_SOCKET="$SOCK_PATH" "$BIN_DIR/remote-copy" --no-fallback "kept"
+  [ "$status" -eq 0 ]
+  [ "$(cat "$OUT_FILE")" = "kept" ]
 }
 
 @test "clip falls back to osc52 when the socket accepts but no listener answers" {

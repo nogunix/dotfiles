@@ -58,10 +58,13 @@ fi
 # the forwarded socket or port even when clip-listen is not running, so a bare
 # connect would route copies into the void instead of falling back to OSC 52.
 # CLIP_REMOTE_DISABLE is set by clip-listen for its own copies (and by tests).
+# CLIP_REMOTE_PROBE=0 skips the round trip and answers from configuration
+# alone, for a caller that checks every copy itself (Neovim at startup).
 remote_clipboard_available() {
   [[ -z "${CLIP_REMOTE_DISABLE:-}" ]] || return 1
   local socket_path="${CLIP_REMOTE_SOCKET:-${XDG_RUNTIME_DIR:-$HOME/.cache}/clip.sock}"
   [[ -S "$socket_path" || -n "${CLIP_REMOTE_PORT:-}" ]] || return 1
+  [[ "${CLIP_REMOTE_PROBE:-1}" != 0 ]] || return 0
   "$self_dir/remote-copy" --probe >/dev/null 2>&1
 }
 

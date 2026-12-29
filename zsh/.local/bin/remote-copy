@@ -7,7 +7,11 @@ set -euo pipefail
 # clip-listen is running and silently drops the data when it is not, so the
 # answer is the only proof the copy happened.
 #
-#   remote-copy [TEXT...]   copy TEXT, or stdin when no TEXT is given
+#   remote-copy [TEXT...]   copy TEXT, or stdin when no TEXT is given; with
+#                           no answer, fall back to osc52-copy
+#   remote-copy --no-fallback [TEXT...]
+#                           same, but exit 1 instead of falling back (for a
+#                           caller whose stdout is not the terminal: Neovim)
 #   remote-copy --probe     exit 0 only if a listener answers (copies nothing)
 
 max_bytes="${CLIP_REMOTE_MAX_BYTES:-1048576}"
@@ -16,10 +20,16 @@ host="${CLIP_REMOTE_HOST:-127.0.0.1}"
 port="${CLIP_REMOTE_PORT:-}"
 
 probe=0
+fallback=1
 timeout=5
+if [[ "${1:-}" == "--no-fallback" ]]; then
+  fallback=0
+  shift
+fi
 if [[ "${1:-}" == "--probe" ]]; then
   probe=1
-  timeout=1
+  # Kept short: clipboard-backend waits for this on every SSH/tmux copy.
+  timeout=0.5
   data=""
 elif (($# > 0)); then
   data="$*"
@@ -104,6 +114,10 @@ if ((tried == 0)); then
   printf 'remote-copy: no remote clipboard socket (%s) or CLIP_REMOTE_PORT configured\n' "$socket_path" >&2
 else
   printf 'remote-copy: no clip-listen answered; is it running on the local machine?\n' >&2
+fi
+
+if ((fallback == 0)); then
+  exit 1
 fi
 
 # The probe in clipboard-backend can pass and the copy still fail (the local

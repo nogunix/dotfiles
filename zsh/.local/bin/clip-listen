@@ -121,4 +121,7 @@ fi
 
 # -t: after the client half-closes, socat waits only this long for the
 # handler's answer (default 0.5 s), which a slow clipboard tool can exceed.
-exec socat -t 5 "$listen_addr" "EXEC:$self_abs --handle"
+# -T: drop a connection idle this long, so a client that never half-closes
+# cannot pin a socat and a handler forever (anyone on the remote host can
+# connect in TCP mode).
+exec socat -t 5 -T 10 "$listen_addr" "EXEC:$self_abs --handle"

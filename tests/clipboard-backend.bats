@@ -20,7 +20,7 @@ setup() {
   # A clip-listen running on this machine (the systemd unit) would otherwise
   # answer the remote probe and turn every SSH/tmux case here into "remote".
   export XDG_RUNTIME_DIR="$STUB_BIN_DIR"
-  unset CLIP_REMOTE_SOCKET CLIP_REMOTE_PORT CLIP_REMOTE_HOST CLIP_REMOTE_DISABLE
+  unset CLIP_REMOTE_SOCKET CLIP_REMOTE_PORT CLIP_REMOTE_HOST CLIP_REMOTE_DISABLE CLIP_REMOTE_PROBE
 }
 
 # serve_unix PATH ANSWER: accept connections on PATH, read each payload to EOF
@@ -217,6 +217,30 @@ teardown() {
   serve_unix "$XDG_RUNTIME_DIR/clip.sock" $'ok\n'
 
   CLIP_REMOTE_DISABLE=1 run "$BIN_DIR/clipboard-backend"
+  [ "$status" -eq 0 ]
+  [[ "$output" == "osc52:"* ]]
+}
+
+@test "CLIP_REMOTE_PROBE=0 picks remote from configuration without a round trip" {
+  command -v python3 >/dev/null 2>&1 || skip "python3 is not installed"
+
+  unset WAYLAND_DISPLAY
+  unset DISPLAY
+  export SSH_CONNECTION="192.168.20.102 48308 192.168.20.112 22"
+  # Silent: a probe would fail, so "remote" proves none was made.
+  serve_unix "$XDG_RUNTIME_DIR/clip.sock" ""
+
+  CLIP_REMOTE_PROBE=0 run "$BIN_DIR/clipboard-backend"
+  [ "$status" -eq 0 ]
+  [[ "$output" == "remote:"* ]]
+}
+
+@test "CLIP_REMOTE_PROBE=0 still needs a socket or port" {
+  unset WAYLAND_DISPLAY
+  unset DISPLAY
+  export SSH_CONNECTION="192.168.20.102 48308 192.168.20.112 22"
+
+  CLIP_REMOTE_PROBE=0 run "$BIN_DIR/clipboard-backend"
   [ "$status" -eq 0 ]
   [[ "$output" == "osc52:"* ]]
 }

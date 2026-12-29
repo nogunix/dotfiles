@@ -373,7 +373,8 @@ clipboard sync, use X11 forwarding, a desktop agent, or terminal-specific toolin
   every copy, and only that reply counts: sshd keeps the forwarded socket open
   even when `clip-listen` is not running on your local machine, so a successful
   connect alone does not mean the copy arrived. If a copy gets no answer
-  after all, `remote-copy` sends it over OSC 52 instead.
+  after all, `remote-copy` sends it over OSC 52 instead. Neovim outside
+  tmux sends yanks the same way (provider `remote-copy (OSC 52 fallback)`).
   If you cannot edit `sshd_config`, use TCP forwarding instead
   (`clip-listen --port 2224`, `RemoteForward 127.0.0.1:2224 127.0.0.1:2224`,
   and `export CLIP_REMOTE_PORT=2224` on the remote host only). Note that any

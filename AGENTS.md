@@ -105,6 +105,12 @@ Treat it as an operational repo, not just a collection of config files.
   that copy would only reach the journal.
 - A `remote-copy` that gets no answer falls back to `osc52-copy` with the
   same payload, so a listener that dies after the probe still copies.
+  `--no-fallback` is for callers whose stdout is not the terminal.
+- Neovim (`lua/clipboard.lua`) asks `clipboard-backend` with
+  `CLIP_REMOTE_PROBE=0`, so startup never waits on the forward, and turns
+  `remote` into its own provider: `remote-copy --no-fallback` per yank, OSC
+  52 from Neovim itself when that fails. Leaving `remote` unhandled leaves
+  Neovim with no clipboard at all over SSH.
 - Tests that pretend to be in SSH or tmux must not reach a real
   `clip-listen` on the host: set `CLIP_REMOTE_DISABLE=1`, or point
   `XDG_RUNTIME_DIR` at a temp dir and unset `CLIP_REMOTE_*`.
