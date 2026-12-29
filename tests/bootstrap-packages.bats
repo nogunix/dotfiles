@@ -141,13 +141,15 @@ pm_log() { cat "$PM_LOG" 2>/dev/null; }
   [[ "$(pm_log)" == *"dnf install -y universal-ctags"* ]]
 }
 
-@test "falls back to exuberant-ctags when apt-get has no universal-ctags" {
+@test "does not fall back to exuberant-ctags when apt-get has no universal-ctags" {
+  # gutentags passes Universal-only options; Exuberant Ctags rejects them.
   stub_failing_on apt-get universal-ctags
 
   bootstrap -p "ctags"
   [ "$status" -eq 0 ]
   [[ "$(pm_log)" == *"apt-get install -y universal-ctags"* ]]
-  [[ "$(pm_log)" == *"apt-get install -y exuberant-ctags"* ]]
+  [[ "$(pm_log)" != *"exuberant-ctags"* ]]
+  [[ "$output" == *"Failed to install ctags automatically"* ]]
 }
 
 @test "falls back to plain ctags when pacman has no universal-ctags" {
@@ -159,14 +161,75 @@ pm_log() { cat "$PM_LOG" 2>/dev/null; }
   [[ "$(pm_log)" == *"pacman -Sy --noconfirm ctags"* ]]
 }
 
-@test "leaves an existing ctags alone" {
+# fake_ctags "<first line of --version>"
+fake_ctags() {
+  printf '#!/bin/bash\necho "%s"\n' "$1" >"$BIN/ctags"
+  chmod +x "$BIN/ctags"
+}
+
+@test "leaves an existing Universal Ctags alone" {
   stub dnf
-  stub ctags
+  fake_ctags "Universal Ctags 6.1.0, Copyright (C) 2015-2023 Universal Ctags Team"
 
   bootstrap -p "ctags"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"ctags CLI already available"* ]]
+  [[ "$output" == *"ctags CLI already available: Universal Ctags 6.1.0"* ]]
   [[ "$(pm_log)" != *"universal-ctags"* ]]
+}
+
+# A dnf stub whose install really puts a Universal Ctags on PATH.
+dnf_installs_universal_ctags() {
+  cat >"$BIN/dnf" <<STUB
+#!/bin/bash
+printf 'dnf %s\n' "\$*" >>"\$PM_LOG"
+# Only the ctags install provides it; the base-tools install runs first.
+case "\$*" in
+  *universal-ctags*)
+    printf '#!/bin/bash\necho "Universal Ctags 6.1.0"\n' >"$BIN/ctags"
+    $(command -v chmod) +x "$BIN/ctags"
+    ;;
+esac
+STUB
+  chmod +x "$BIN/dnf"
+}
+
+@test "confirms the installed Universal Ctags is the one on PATH" {
+  dnf_installs_universal_ctags
+
+  bootstrap -p "ctags"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Installed ctags via dnf: Universal Ctags 6.1.0"* ]]
+}
+
+@test "says so when the install leaves another ctags first on PATH" {
+  # dnf "succeeds" but the Exuberant ctags is still what PATH finds, as with
+  # an old one in /usr/local/bin ahead of /usr/bin.
+  stub dnf
+  fake_ctags "Exuberant Ctags 5.8, Copyright (C) 1996-2009 Darren Hiebert"
+
+  bootstrap -p "ctags"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"but the ctags on PATH is still: Exuberant Ctags 5.8"* ]]
+  [[ "$output" == *"Put Universal Ctags first on PATH"* ]]
+  [[ "$output" != *"Installed ctags via dnf:"* ]]
+}
+
+@test "installs Universal Ctags over an Exuberant or BSD ctags" {
+  stub dnf
+  fake_ctags "Exuberant Ctags 5.8, Copyright (C) 1996-2009 Darren Hiebert"
+
+  bootstrap -p "ctags"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"not Universal Ctags (Exuberant Ctags 5.8"* ]]
+  [[ "$(pm_log)" == *"dnf install -y universal-ctags"* ]]
+
+  # BSD ctags (macOS /usr/bin/ctags) has no --version at all.
+  : >"$PM_LOG"
+  printf '#!/bin/bash\necho "ctags: illegal option -- -" >&2\nexit 1\n' >"$BIN/ctags"
+  bootstrap -p "ctags"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"not Universal Ctags (no --version)"* ]]
+  [[ "$(pm_log)" == *"dnf install -y universal-ctags"* ]]
 }
 
 @test "reports when ctags cannot be installed at all" {

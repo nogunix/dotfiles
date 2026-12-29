@@ -103,6 +103,14 @@ Treat it as an operational repo, not just a collection of config files.
   output off it. It answers nothing, probes included, when the local
   backend would be `osc52`: with no display in the service environment
   that copy would only reach the journal.
+- `clip-listen` caps what it reads at `CLIP_REMOTE_MAX_BYTES` + 1 bytes
+  (`head -c`), never `cat` to EOF, and refuses to start on a socket that
+  already has a listener instead of unlinking it.
+- `clipboard-copy TEXT` feeds TEXT to the backend on stdin; never pass
+  arguments through, since xclip reads them as file names and xsel/pbcopy
+  ignore them.
+- `find_real_command` compares physical paths (`pwd -P`), so the wrapper
+  dir reachable under a second name is never taken for a real tool.
 - A `remote-copy` that gets no answer falls back to `osc52-copy` with the
   same payload, so a listener that dies after the probe still copies.
   `--no-fallback` is for callers whose stdout is not the terminal.

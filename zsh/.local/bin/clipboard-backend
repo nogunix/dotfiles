@@ -9,6 +9,8 @@ case "$self_path" in
   *)   self_dir="$PWD" ;;
 esac
 
+self_real="$(cd -- "$self_dir" && pwd -P)"
+
 find_real_command() {
   local name="$1"
   local path_entry candidate
@@ -17,7 +19,11 @@ find_real_command() {
   for path_entry in "${path_entries[@]}"; do
     [[ -n "$path_entry" ]] || path_entry='.'
     candidate="$path_entry/$name"
-    if [[ -x "$candidate" && "$(cd -- "${candidate%/*}" && pwd)/${candidate##*/}" != "$self_dir/$name" ]]; then
+    # Physical paths: the same wrapper dir can be on PATH under two names
+    # (/home -> /var/home on Fedora Atomic, or the repo's zsh/.local/bin as
+    # well as ~/.local/bin), and taking one wrapper for the real tool makes
+    # the two exec each other forever.
+    if [[ -x "$candidate" && "$(cd -- "${candidate%/*}" && pwd -P)/${candidate##*/}" != "$self_real/$name" ]]; then
       printf '%s\n' "$candidate"
       return 0
     fi
