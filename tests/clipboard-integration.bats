@@ -16,6 +16,10 @@ setup() {
     fi
   done
   export REAL_XCLIP
+
+  # Never reach a clip-listen running on this machine: SSH/tmux cases here
+  # must pick osc52, and a test payload must not land in the real clipboard.
+  export CLIP_REMOTE_DISABLE=1
 }
 
 teardown() {

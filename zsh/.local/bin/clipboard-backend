@@ -54,50 +54,18 @@ if [[ -n "${DISPLAY:-}" ]] && ! is_forwarded_x11_display; then
   fi
 fi
 
-remote_socket_reachable() {
-  local path="$1"
-  if command -v socat >/dev/null 2>&1; then
-    socat -u -T 1 OPEN:/dev/null "UNIX-CONNECT:$path" >/dev/null 2>&1
-  elif command -v python3 >/dev/null 2>&1; then
-    python3 -c '
-import socket, sys
-s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-s.settimeout(0.2)
-try:
-    s.connect(sys.argv[1])
-finally:
-    s.close()
-' "$path" >/dev/null 2>&1
-  else
-    return 1
-  fi
-}
-
-remote_tcp_reachable() {
-  local host="$1"
-  local port="$2"
-  if command -v python3 >/dev/null 2>&1; then
-    python3 -c '
-import socket, sys
-s = socket.create_connection((sys.argv[1], int(sys.argv[2])), timeout=0.2)
-s.close()
-' "$host" "$port" >/dev/null 2>&1
-  elif command -v socat >/dev/null 2>&1; then
-    socat -u -T 1 OPEN:/dev/null "TCP:$host:$port" >/dev/null 2>&1
-  else
-    (exec 3<>"/dev/tcp/$host/$port") >/dev/null 2>&1
-  fi
-}
-
+# A listener counts only when it answers: over RemoteForward, sshd accepts on
+# the forwarded socket or port even when clip-listen is not running, so a bare
+# connect would route copies into the void instead of falling back to OSC 52.
+# CLIP_REMOTE_DISABLE is set by clip-listen for its own copies (and by tests).
+# CLIP_REMOTE_PROBE=0 skips the round trip and answers from configuration
+# alone, for a caller that checks every copy itself (Neovim at startup).
 remote_clipboard_available() {
+  [[ -z "${CLIP_REMOTE_DISABLE:-}" ]] || return 1
   local socket_path="${CLIP_REMOTE_SOCKET:-${XDG_RUNTIME_DIR:-$HOME/.cache}/clip.sock}"
-  if [[ -S "$socket_path" ]] && remote_socket_reachable "$socket_path"; then
-    return 0
-  fi
-  if [[ -n "${CLIP_REMOTE_PORT:-}" ]] && remote_tcp_reachable "${CLIP_REMOTE_HOST:-127.0.0.1}" "$CLIP_REMOTE_PORT"; then
-    return 0
-  fi
-  return 1
+  [[ -S "$socket_path" || -n "${CLIP_REMOTE_PORT:-}" ]] || return 1
+  [[ "${CLIP_REMOTE_PROBE:-1}" != 0 ]] || return 0
+  "$self_dir/remote-copy" --probe >/dev/null 2>&1
 }
 
 # If we are in tmux or SSH, prioritize a live RemoteForward clipboard listener

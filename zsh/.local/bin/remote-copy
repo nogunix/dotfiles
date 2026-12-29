@@ -1,14 +1,37 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Send a payload to clip-listen on the local machine through an SSH
+# RemoteForward socket (or TCP port), and succeed only when the listener
+# answers "ok". Over RemoteForward, sshd accepts the connection whether or not
+# clip-listen is running and silently drops the data when it is not, so the
+# answer is the only proof the copy happened.
+#
+#   remote-copy [TEXT...]   copy TEXT, or stdin when no TEXT is given; with
+#                           no answer, fall back to osc52-copy
+#   remote-copy --no-fallback [TEXT...]
+#                           same, but exit 1 instead of falling back (for a
+#                           caller whose stdout is not the terminal: Neovim)
+#   remote-copy --probe     exit 0 only if a listener answers (copies nothing)
+
 max_bytes="${CLIP_REMOTE_MAX_BYTES:-1048576}"
+socket_path="${CLIP_REMOTE_SOCKET:-${XDG_RUNTIME_DIR:-$HOME/.cache}/clip.sock}"
+host="${CLIP_REMOTE_HOST:-127.0.0.1}"
+port="${CLIP_REMOTE_PORT:-}"
 
-byte_len() {
-  local LC_ALL=C
-  printf '%s' "${#1}"
-}
-
-if (($# > 0)); then
+probe=0
+fallback=1
+timeout=5
+if [[ "${1:-}" == "--no-fallback" ]]; then
+  fallback=0
+  shift
+fi
+if [[ "${1:-}" == "--probe" ]]; then
+  probe=1
+  # Kept short: clipboard-backend waits for this on every SSH/tmux copy.
+  timeout=0.5
+  data=""
+elif (($# > 0)); then
   data="$*"
 else
   # Sentinel preserves trailing newlines stripped by command substitution.
@@ -16,61 +39,94 @@ else
   data="${data%x}"
 fi
 
-if [[ -z "$data" ]]; then
-  exit 0
+if ((probe == 0)); then
+  if [[ -z "$data" ]]; then
+    exit 0
+  fi
+  data_bytes="$(LC_ALL=C; printf '%s' "${#data}")"
+  if ((data_bytes > max_bytes)); then
+    printf 'remote-copy: refusing to copy %d bytes (limit: %d)\n' "$data_bytes" "$max_bytes" >&2
+    exit 1
+  fi
 fi
 
-data_bytes="$(byte_len "$data")"
-if ((data_bytes > max_bytes)); then
-  printf 'remote-copy: refusing to copy %d bytes (limit: %d)\n' "$data_bytes" "$max_bytes" >&2
-  exit 1
-fi
-
-socket_path="${CLIP_REMOTE_SOCKET:-${XDG_RUNTIME_DIR:-$HOME/.cache}/clip.sock}"
-host="${CLIP_REMOTE_HOST:-127.0.0.1}"
-port="${CLIP_REMOTE_PORT:-}"
-
-send_unix() {
-  local path="$1"
+# exchange unix PATH | exchange tcp HOST PORT
+# Writes stdin to the listener, half-closes, and prints whatever it answers.
+exchange() {
+  local kind="$1"
   if command -v socat >/dev/null 2>&1; then
-    printf '%s' "$data" | socat -u STDIN "UNIX-CONNECT:$path"
+    local addr
+    if [[ "$kind" == unix ]]; then
+      addr="UNIX-CONNECT:$2"
+    else
+      addr="TCP:$2:$3"
+    fi
+    socat -t "$timeout" -T "$timeout" - "$addr"
   elif command -v python3 >/dev/null 2>&1; then
-    printf '%s' "$data" | python3 -c '
+    python3 -c '
 import socket, sys
-s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-s.connect(sys.argv[1])
+kind, timeout = sys.argv[1], float(sys.argv[2])
+if kind == "unix":
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    s.settimeout(timeout)
+    s.connect(sys.argv[3])
+else:
+    s = socket.create_connection((sys.argv[3], int(sys.argv[4])), timeout=timeout)
 s.sendall(sys.stdin.buffer.read())
+s.shutdown(socket.SHUT_WR)
+reply = b""
+while True:
+    chunk = s.recv(64)
+    if not chunk:
+        break
+    reply += chunk
 s.close()
-' "$path"
+sys.stdout.write(reply.decode("utf-8", "replace"))
+' "$kind" "$timeout" "${@:2}"
   else
     printf 'remote-copy: socat or python3 is required\n' >&2
     return 1
   fi
 }
 
-send_tcp() {
-  local target_host="$1"
-  local target_port="$2"
-  if command -v socat >/dev/null 2>&1; then
-    printf '%s' "$data" | socat -u STDIN "TCP:$target_host:$target_port"
-  elif command -v python3 >/dev/null 2>&1; then
-    printf '%s' "$data" | python3 -c '
-import socket, sys
-s = socket.create_connection((sys.argv[1], int(sys.argv[2])), timeout=2)
-s.sendall(sys.stdin.buffer.read())
-s.close()
-' "$target_host" "$target_port"
-  else
-    printf 'remote-copy: socat or python3 is required\n' >&2
-    return 1
-  fi
+# deliver unix PATH | deliver tcp HOST PORT
+deliver() {
+  local reply
+  reply="$(printf '%s' "$data" | exchange "$@" 2>/dev/null)" || true
+  [[ "$reply" == ok ]]
 }
 
+tried=0
 if [[ -S "$socket_path" ]]; then
-  send_unix "$socket_path"
-elif [[ -n "$port" ]]; then
-  send_tcp "$host" "$port"
-else
-  printf 'remote-copy: no remote clipboard socket (%s) or CLIP_REMOTE_PORT configured\n' "$socket_path" >&2
+  tried=1
+  deliver unix "$socket_path" && exit 0
+fi
+if [[ -n "$port" ]]; then
+  tried=1
+  deliver tcp "$host" "$port" && exit 0
+fi
+
+if ((probe == 1)); then
   exit 1
 fi
+
+if ((tried == 0)); then
+  printf 'remote-copy: no remote clipboard socket (%s) or CLIP_REMOTE_PORT configured\n' "$socket_path" >&2
+else
+  printf 'remote-copy: no clip-listen answered; is it running on the local machine?\n' >&2
+fi
+
+if ((fallback == 0)); then
+  exit 1
+fi
+
+# The probe in clipboard-backend can pass and the copy still fail (the local
+# clipboard tool broke, or the listener stopped in between). Fall back to
+# OSC 52 then, as clipboard-backend would have done without a listener.
+self_path="${BASH_SOURCE[0]}"
+case "$self_path" in
+  */*) self_dir="$(cd -- "${self_path%/*}" && pwd)" ;;
+  *)   self_dir="$PWD" ;;
+esac
+printf 'remote-copy: falling back to OSC 52\n' >&2
+printf '%s' "$data" | exec "$self_dir/osc52-copy"

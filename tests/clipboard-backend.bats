@@ -16,9 +16,48 @@ setup() {
   
   touch "$STUB_BIN_DIR/pbcopy"
   chmod +x "$STUB_BIN_DIR/pbcopy"
+
+  # A clip-listen running on this machine (the systemd unit) would otherwise
+  # answer the remote probe and turn every SSH/tmux case here into "remote".
+  export XDG_RUNTIME_DIR="$STUB_BIN_DIR"
+  unset CLIP_REMOTE_SOCKET CLIP_REMOTE_PORT CLIP_REMOTE_HOST CLIP_REMOTE_DISABLE CLIP_REMOTE_PROBE
+}
+
+# serve_unix PATH ANSWER: accept connections on PATH, read each payload to EOF
+# and reply with ANSWER (empty: close without a word, which is what sshd does
+# on a RemoteForward socket when clip-listen is not running).
+serve_unix() {
+  python3 -c '
+import socket, sys
+s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+s.bind(sys.argv[1])
+s.listen(4)
+open(sys.argv[1] + ".ready", "w").close()
+s.settimeout(5)
+while True:
+    try:
+        conn, _ = s.accept()
+    except socket.timeout:
+        break
+    if sys.argv[2]:
+        while conn.recv(65536):
+            pass
+        conn.sendall(sys.argv[2].encode())
+    conn.close()
+' "$1" "$2" 3>&- &
+  SRV_PID=$!
+  local i=0
+  while [[ ! -e "$1.ready" && $i -lt 40 ]]; do
+    sleep 0.05
+    i=$((i + 1))
+  done
 }
 
 teardown() {
+  if [[ -n "${SRV_PID:-}" ]]; then
+    kill "$SRV_PID" 2>/dev/null || true
+    wait "$SRV_PID" 2>/dev/null || true
+  fi
   rm -rf "$STUB_BIN_DIR"
 }
 
@@ -131,40 +170,33 @@ teardown() {
   [[ "$output" == "osc52:"* ]]
 }
 
-@test "selects remote when CLIP_REMOTE_SOCKET is listening under SSH" {
+@test "selects remote when a listener answers on the default socket under SSH" {
   command -v python3 >/dev/null 2>&1 || skip "python3 is not installed"
 
   unset WAYLAND_DISPLAY
   unset DISPLAY
   export SSH_CONNECTION="192.168.20.102 48308 192.168.20.112 22"
-  local sock="$STUB_BIN_DIR/clip.sock"
+  serve_unix "$XDG_RUNTIME_DIR/clip.sock" $'ok\n'
 
-  python3 -c '
-import os, socket, sys, time
-s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-s.bind(sys.argv[1])
-s.listen(4)
-open(sys.argv[2], "w").close()
-for _ in range(50):
-    time.sleep(0.1)
-' "$sock" "$STUB_BIN_DIR/ready" 3>&- &
-  local srv_pid=$!
-
-  local i=0
-  while [[ ! -e "$STUB_BIN_DIR/ready" && $i -lt 30 ]]; do
-    sleep 0.05
-    i=$((i + 1))
-  done
-
-  CLIP_REMOTE_SOCKET="$sock" run "$BIN_DIR/clipboard-backend"
-  kill "$srv_pid" 2>/dev/null || true
-  wait "$srv_pid" 2>/dev/null || true
-
+  run "$BIN_DIR/clipboard-backend"
   [ "$status" -eq 0 ]
   [[ "$output" == "remote:"* ]]
 }
 
-@test "falls back to osc52 when CLIP_REMOTE_SOCKET is stale" {
+@test "falls back to osc52 when the socket accepts but nobody answers" {
+  command -v python3 >/dev/null 2>&1 || skip "python3 is not installed"
+
+  unset WAYLAND_DISPLAY
+  unset DISPLAY
+  export SSH_CONNECTION="192.168.20.102 48308 192.168.20.112 22"
+  serve_unix "$XDG_RUNTIME_DIR/clip.sock" ""
+
+  run "$BIN_DIR/clipboard-backend"
+  [ "$status" -eq 0 ]
+  [[ "$output" == "osc52:"* ]]
+}
+
+@test "falls back to osc52 when CLIP_REMOTE_SOCKET is not a socket" {
   unset WAYLAND_DISPLAY
   unset DISPLAY
   export SSH_CONNECTION="192.168.20.102 48308 192.168.20.112 22"
@@ -172,6 +204,43 @@ for _ in range(50):
   touch "$sock"
 
   CLIP_REMOTE_SOCKET="$sock" run "$BIN_DIR/clipboard-backend"
+  [ "$status" -eq 0 ]
+  [[ "$output" == "osc52:"* ]]
+}
+
+@test "CLIP_REMOTE_DISABLE skips an answering listener" {
+  command -v python3 >/dev/null 2>&1 || skip "python3 is not installed"
+
+  unset WAYLAND_DISPLAY
+  unset DISPLAY
+  export SSH_CONNECTION="192.168.20.102 48308 192.168.20.112 22"
+  serve_unix "$XDG_RUNTIME_DIR/clip.sock" $'ok\n'
+
+  CLIP_REMOTE_DISABLE=1 run "$BIN_DIR/clipboard-backend"
+  [ "$status" -eq 0 ]
+  [[ "$output" == "osc52:"* ]]
+}
+
+@test "CLIP_REMOTE_PROBE=0 picks remote from configuration without a round trip" {
+  command -v python3 >/dev/null 2>&1 || skip "python3 is not installed"
+
+  unset WAYLAND_DISPLAY
+  unset DISPLAY
+  export SSH_CONNECTION="192.168.20.102 48308 192.168.20.112 22"
+  # Silent: a probe would fail, so "remote" proves none was made.
+  serve_unix "$XDG_RUNTIME_DIR/clip.sock" ""
+
+  CLIP_REMOTE_PROBE=0 run "$BIN_DIR/clipboard-backend"
+  [ "$status" -eq 0 ]
+  [[ "$output" == "remote:"* ]]
+}
+
+@test "CLIP_REMOTE_PROBE=0 still needs a socket or port" {
+  unset WAYLAND_DISPLAY
+  unset DISPLAY
+  export SSH_CONNECTION="192.168.20.102 48308 192.168.20.112 22"
+
+  CLIP_REMOTE_PROBE=0 run "$BIN_DIR/clipboard-backend"
   [ "$status" -eq 0 ]
   [[ "$output" == "osc52:"* ]]
 }

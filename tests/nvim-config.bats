@@ -13,6 +13,8 @@ setup() {
   export XDG_STATE_HOME="$NVIM_TMP/state"
   export XDG_RUNTIME_DIR="$NVIM_TMP/runtime"
   mkdir -p "$XDG_CACHE_HOME" "$XDG_STATE_HOME" "$XDG_RUNTIME_DIR"
+  unset CLIP_REMOTE_SOCKET CLIP_REMOTE_PORT CLIP_REMOTE_HOST \
+    CLIP_REMOTE_DISABLE CLIP_REMOTE_PROBE
   LAZY_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/nvim/lazy"
 }
 
@@ -153,6 +155,91 @@ probe_bare() {
   local expected_b64
   expected_b64="$(printf 'hello osc52\n' | base64 | tr -d '\r\n')"
   [[ "${lines[3]}" == *"]52;c;${expected_b64}"* ]]
+}
+
+# serve_clip ANSWER: a stand-in for clip-listen on $XDG_RUNTIME_DIR/clip.sock
+# that saves each payload to $NVIM_TMP/clip.out and replies ANSWER (empty:
+# close silently, as sshd does when clip-listen is not running).
+serve_clip() {
+  python3 -c '
+import socket, sys
+path, out, answer = sys.argv[1:4]
+s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+s.bind(path)
+s.listen(4)
+open(path + ".ready", "w").close()
+s.settimeout(20)
+while True:
+    try:
+        conn, _ = s.accept()
+    except socket.timeout:
+        break
+    if answer:
+        data = b""
+        while True:
+            chunk = conn.recv(65536)
+            if not chunk:
+                break
+            data += chunk
+        if data:
+            open(out, "wb").write(data)
+        conn.sendall(answer.encode())
+    conn.close()
+' "$XDG_RUNTIME_DIR/clip.sock" "$NVIM_TMP/clip.out" "$1" 3>&- &
+  SRV_PID=$!
+  local i=0
+  while [[ ! -e "$XDG_RUNTIME_DIR/clip.sock.ready" && $i -lt 60 ]]; do
+    sleep 0.05
+    i=$((i + 1))
+  done
+}
+
+remote_yank_probe() {
+  probe_bare "
+    local sent = {}
+    vim.api.nvim_ui_send = function(seq) table.insert(sent, seq) end
+    vim.api.nvim_chan_send = function(_, seq) table.insert(sent, seq) end
+    require('clipboard').setup()
+    vim.opt.clipboard = 'unnamedplus'
+    out[1] = vim.g.clipboard and vim.g.clipboard.name or 'unset'
+    vim.api.nvim_buf_set_lines(0, 0, -1, false, { 'hello remote' })
+    vim.cmd('normal! yy')
+    vim.cmd('normal! p')
+    out[2] = table.concat(vim.api.nvim_buf_get_lines(0, 0, -1, false), '|')
+    out[3] = sent[1] or ''
+  " env -u WAYLAND_DISPLAY -u DISPLAY -u TMUX SSH_TTY=/dev/pts/0 \
+    PATH="$REPO_ROOT/zsh/.local/bin:$PATH"
+}
+
+@test "clipboard sends yanks to a RemoteForward listener when it answers" {
+  command -v nvim >/dev/null || skip "nvim not installed"
+  command -v python3 >/dev/null || skip "python3 is not installed"
+  serve_clip $'ok\n'
+
+  remote_yank_probe
+  kill "$SRV_PID" 2>/dev/null || true
+
+  run cat "$OUT"
+  [ "${lines[0]}" = "remote-copy (OSC 52 fallback)" ]
+  [ "${lines[1]}" = "hello remote|hello remote" ]
+  [ "${lines[2]}" = "" ]
+  [ "$(cat "$NVIM_TMP/clip.out")" = "hello remote" ]
+}
+
+@test "clipboard falls back to OSC 52 when the RemoteForward socket does not answer" {
+  command -v nvim >/dev/null || skip "nvim not installed"
+  command -v python3 >/dev/null || skip "python3 is not installed"
+  serve_clip ""
+
+  remote_yank_probe
+  kill "$SRV_PID" 2>/dev/null || true
+
+  run cat "$OUT"
+  [ "${lines[0]}" = "remote-copy (OSC 52 fallback)" ]
+  [ "${lines[1]}" = "hello remote|hello remote" ]
+  local expected_b64
+  expected_b64="$(printf 'hello remote\n' | base64 | tr -d '\r\n')"
+  [[ "${lines[2]}" == *"]52;c;${expected_b64}"* ]]
 }
 
 @test "clipboard leaves tmux provider alone when inside tmux" {

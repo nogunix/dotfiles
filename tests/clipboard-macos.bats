@@ -16,6 +16,10 @@ setup() {
 
   BIN_DIR="$(cd "$BATS_TEST_DIRNAME/../zsh/.local/bin" && pwd -P)"
   export PATH="$BIN_DIR:$PATH"
+
+  # Never reach a clip-listen running on this machine: SSH/tmux cases here
+  # must pick osc52, and a test payload must not land in the real clipboard.
+  export CLIP_REMOTE_DISABLE=1
 }
 
 # A local desktop session: no remote-session hints, no X11/Wayland.
