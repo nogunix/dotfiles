@@ -120,7 +120,8 @@ pm_log() { cat "$PM_LOG" 2>/dev/null; }
 @test "asks for nothing when every base tool is already present" {
   stub dnf
   # `have` only consults PATH, so these never actually run.
-  for cmd in git curl neovim tmux zsh; do
+  # nvim, not neovim: the package is neovim but the command is nvim.
+  for cmd in git curl nvim tmux zsh; do
     stub "$cmd"
   done
 

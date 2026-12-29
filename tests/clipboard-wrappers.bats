@@ -16,7 +16,8 @@ setup() {
   ISO="$TEST_TMP/bin"
   mkdir -p "$ISO"
   # bash too: the wrappers start with #!/usr/bin/env bash, which searches PATH.
-  for cmd in bash cat base64 tr dirname; do
+  # mktemp and rm: xclip -f keeps a copy of its input to replay.
+  for cmd in bash cat base64 tr dirname mktemp rm; do
     ln -s "$(command -v "$cmd")" "$ISO/$cmd"
   done
 
@@ -67,21 +68,84 @@ log() { cat "$COPY_LOG" 2>/dev/null; }
 
 # --- refusing to read the clipboard ------------------------------------------
 
-@test "xclip -o refuses instead of pretending readback works" {
-  stub_backend xclip
-  DISPLAY=:0 iso xclip -o -selection clipboard
+@test "xclip -o refuses on a copy-only backend instead of pretending" {
+  SSH_TTY=/dev/pts/0 iso xclip -o -selection clipboard
 
   [ "$status" -eq 1 ]
-  [[ "$output" == *"reading the local terminal clipboard over SSH is not supported"* ]]
-  [ ! -e "$COPY_LOG" ]
+  [[ "$output" == *"cannot read the clipboard through the osc52 backend"* ]]
 }
 
-@test "xsel -o refuses instead of pretending readback works" {
-  stub_backend xsel
-  DISPLAY=:0 iso xsel --output --clipboard
+@test "xsel -o refuses on a copy-only backend instead of pretending" {
+  SSH_TTY=/dev/pts/0 iso xsel --output --clipboard
 
   [ "$status" -eq 1 ]
-  [[ "$output" == *"reading the local terminal clipboard over SSH is not supported"* ]]
+  [[ "$output" == *"cannot read the clipboard through the osc52 backend"* ]]
+}
+
+@test "xclip -o reads through a real local xclip" {
+  stub_backend xclip
+  DISPLAY=:0 iso xclip -o -selection primary
+
+  [ "$status" -eq 0 ]
+  [[ "$(log)" == *"argv: -selection primary -o"* ]]
+}
+
+@test "a bare -o reads CLIPBOARD whichever tool is installed" {
+  # Real xclip and xsel both default to PRIMARY; the wrappers copy to
+  # CLIPBOARD, so reading must not silently switch selections.
+  for wrapper in "xclip -o" "xsel -o"; do
+    for tool in xclip xsel; do
+      rm -f "$ISO/xclip" "$ISO/xsel"
+      : >"$COPY_LOG"
+      stub_backend "$tool"
+      DISPLAY=:0 iso $wrapper
+      [ "$status" -eq 0 ]
+      case "$tool" in
+        xclip) [[ "$(log)" == *"argv: -selection clipboard -o"* ]] ;;
+        xsel)  [[ "$(log)" == *"argv: --output --clipboard"* ]] ;;
+      esac || { echo "$wrapper via $tool: $(log)"; false; }
+    done
+  done
+}
+
+@test "xclip -o turns -selection=VALUE into separate arguments" {
+  stub_backend xclip
+  DISPLAY=:0 iso xclip -o -sel=primary
+
+  [ "$status" -eq 0 ]
+  [[ "$(log)" == *"argv: -selection primary -o"* ]]
+}
+
+@test "xclip -o keeps a requested target" {
+  stub_backend xclip
+  DISPLAY=:0 iso xclip -o -selection clipboard -t TARGETS
+
+  [ "$status" -eq 0 ]
+  [[ "$(log)" == *"argv: -selection clipboard -o -t TARGETS"* ]]
+}
+
+@test "xclip -o maps onto xsel --output when only xsel is installed" {
+  stub_backend xsel
+  DISPLAY=:0 iso xclip -selection primary -o
+
+  [ "$status" -eq 0 ]
+  [[ "$(log)" == *"argv: --output --primary"* ]]
+}
+
+@test "xsel -o reads through a real local xsel" {
+  stub_backend xsel
+  DISPLAY=:0 iso xsel --output --primary
+
+  [ "$status" -eq 0 ]
+  [[ "$(log)" == *"argv: --output --primary"* ]]
+}
+
+@test "xsel -o maps onto xclip -o when only xclip is installed" {
+  stub_backend xclip
+  DISPLAY=:0 iso xsel -p -o
+
+  [ "$status" -eq 0 ]
+  [[ "$(log)" == *"argv: -selection primary -o"* ]]
 }
 
 # --- selection parsing -------------------------------------------------------
@@ -335,12 +399,22 @@ STUB
   [[ "$(log)" == *"stdin: no-nl"* ]]
 }
 
-@test "xclip -f on stdin copies without re-reading files" {
+@test "xclip -f on stdin copies and passes the input on" {
   stub_backend xsel
   DISPLAY=:0 iso_sh "printf 'filter-stdin' | xclip -f"
 
   [ "$status" -eq 0 ]
   [[ "$(log)" == *"stdin: filter-stdin"* ]]
+  [ "$output" = "filter-stdin" ]
+}
+
+@test "xclip -f leaves the echo to a real xclip" {
+  stub_backend xclip
+  DISPLAY=:0 iso_sh "printf 'filter-real' | xclip -f"
+
+  [ "$status" -eq 0 ]
+  [[ "$(log)" == *"argv: -selection clipboard -f"* ]]
+  [[ "$(log)" == *"stdin: filter-real"* ]]
 }
 
 @test "xsel ignores unknown flags without arguments" {

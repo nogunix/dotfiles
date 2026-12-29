@@ -328,12 +328,14 @@ copy backend:
 - `tmux` copy-mode yanks (`y`, mouse selection)
 - `clip`
 - `clipboard-copy`
-- `xclip` and `xsel` copy-style usage
+- `xclip` and `xsel` copy-style usage, including `xclip -f`
+- `xclip -o` / `xsel -o` on a local X11 desktop (passed to the real tool)
 - Neovim/Vim yanks through the available clipboard provider
 
 ### What does not work portably
 
-- Reading the local desktop clipboard from the remote host (`xclip -o`, `xsel -o`)
+- Reading the local desktop clipboard from the remote host (`xclip -o`, `xsel -o`
+  refuse whenever the backend is OSC 52 or `remote-copy`)
 
 OSC 52 is primarily a remote-to-local copy mechanism. If you need bidirectional
 clipboard sync, use X11 forwarding, a desktop agent, or terminal-specific tooling.

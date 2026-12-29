@@ -2,6 +2,7 @@
 set -euo pipefail
 
 mode="input"
+selection="clipboard"
 files=()
 self_path="${BASH_SOURCE[0]}"
 # ${path%/*} leaves a bare filename untouched, so a slashless invocation
@@ -17,7 +18,14 @@ backend_cmd="${backend#*:}"
 
 while (($# > 0)); do
   case "$1" in
-    --clipboard|--primary|--secondary|-b|-p)
+    --clipboard|-b)
+      selection="clipboard"
+      ;;
+    --primary|-p)
+      selection="primary"
+      ;;
+    --secondary|-s)
+      selection="secondary"
       ;;
     --input|-i)
       mode="input"
@@ -39,8 +47,20 @@ while (($# > 0)); do
   shift || true
 done
 
+# Reading needs a real local clipboard tool. OSC 52 and remote-copy are
+# copy-only by design (AGENTS.md), so refuse rather than pretend. The selection
+# is passed explicitly: real xsel defaults to PRIMARY, this wrapper to
+# CLIPBOARD, and the answer must not depend on which tool is installed.
 if [[ "$mode" == "output" ]]; then
-  printf 'xsel wrapper: reading the local terminal clipboard over SSH is not supported\n' >&2
+  case "$backend_name" in
+    xsel)
+      exec "$backend_cmd" --output "--$selection"
+      ;;
+    xclip)
+      exec "$backend_cmd" -selection "$selection" -o
+      ;;
+  esac
+  printf 'xsel wrapper: cannot read the clipboard through the %s backend (copy-only)\n' "$backend_name" >&2
   exit 1
 fi
 

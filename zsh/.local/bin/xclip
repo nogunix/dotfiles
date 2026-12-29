@@ -3,6 +3,7 @@ set -euo pipefail
 
 selection="clipboard"
 mode="input"
+target=""
 files=()
 self_path="${BASH_SOURCE[0]}"
 # ${path%/*} leaves a bare filename untouched, so a slashless invocation
@@ -34,7 +35,11 @@ while (($# > 0)); do
     -f)
       mode="filter"
       ;;
-    -loops|-loop|-verbose|-silent|-quiet|-display|-target|-t)
+    -target|-t)
+      shift || true
+      target="${1:-}"
+      ;;
+    -loops|-loop|-verbose|-silent|-quiet|-display)
       shift || true
       ;;
     --)
@@ -60,9 +65,44 @@ case "$selection" in
     ;;
 esac
 
+# Reading needs a real local clipboard tool. OSC 52 and remote-copy are
+# copy-only by design (AGENTS.md), so refuse rather than pretend. The command
+# line is rebuilt, not forwarded: real xclip does not parse -selection=VALUE,
+# and its own default (PRIMARY) differs from this wrapper's (CLIPBOARD), so a
+# bare -o would read a different selection depending on which tool is installed.
 if [[ "$mode" == "output" ]]; then
-  printf 'xclip wrapper: reading the local terminal clipboard over SSH is not supported\n' >&2
+  case "$backend_name" in
+    xclip)
+      if [[ -n "$target" ]]; then
+        exec "$backend_cmd" -selection "$selection" -o -t "$target"
+      fi
+      exec "$backend_cmd" -selection "$selection" -o
+      ;;
+    xsel)
+      case "$selection" in
+        primary|p) exec "$backend_cmd" --output --primary ;;
+        *)         exec "$backend_cmd" --output --clipboard ;;
+      esac
+      ;;
+  esac
+  printf 'xclip wrapper: cannot read the clipboard through the %s backend (copy-only)\n' "$backend_name" >&2
   exit 1
+fi
+
+# -f copies its input and also passes it on to stdout.
+if [[ "$mode" == "filter" ]]; then
+  if [[ "$backend_name" == xclip ]]; then
+    exec "$backend_cmd" -selection "$selection" -f ${files[@]+"${files[@]}"}
+  fi
+  # Other backends do not echo, so keep a copy to replay after copying.
+  filter_tmp="$(mktemp "${TMPDIR:-/tmp}/xclip-filter.XXXXXX")"
+  trap 'rm -f -- "$filter_tmp"' EXIT
+  if ((${#files[@]} > 0)); then
+    cat "${files[@]}" >"$filter_tmp"
+  else
+    cat >"$filter_tmp"
+  fi
+  files=("$filter_tmp")
 fi
 
 case "$backend_name" in
@@ -94,7 +134,5 @@ case "$backend_name" in
 esac
 
 if [[ "$mode" == "filter" ]]; then
-  if ((${#files[@]} > 0)); then
-    cat "${files[@]}"
-  fi
+  cat "${files[@]}"
 fi

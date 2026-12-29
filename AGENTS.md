@@ -115,6 +115,11 @@ Treat it as an operational repo, not just a collection of config files.
   `clip-listen` on the host: set `CLIP_REMOTE_DISABLE=1`, or point
   `XDG_RUNTIME_DIR` at a temp dir and unset `CLIP_REMOTE_*`.
 - `xclip` and `xsel` wrappers should preserve copy-style compatibility where possible.
+  Output mode (`-o`) goes to a real local `xclip`/`xsel` when that is the
+  backend and is refused on the copy-only ones. Its arguments are rebuilt
+  with the selection explicit (default CLIPBOARD, as for copying; the real
+  tools default to PRIMARY), never forwarded as typed. `xclip -f` must
+  still echo its input.
 - OSC 52 is copy-only here; do not pretend remote clipboard readback is portable.
 - tmux clipboard integration should continue to work over SSH sessions.
 
