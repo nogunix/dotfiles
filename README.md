@@ -344,24 +344,28 @@ clipboard sync, use X11 forwarding, a desktop agent, or terminal-specific toolin
   Enable the setting that allows terminal apps to access the clipboard.
 - gnome-terminal / Ptyxis / other VTE-based terminals (no OSC 52 support):
   Use `clip-listen` on your local machine with SSH `RemoteForward`. On the local
-  machine (Wayland/X11/macOS), run `clip-listen --port 2224` directly, or enable
-  the included systemd user service (Linux):
+  machine (Wayland/X11/macOS), enable the included systemd user service (Linux)
+  which listens on `%t/clip.sock` (`/run/user/<uid>/clip.sock`):
   ```bash
   ./bootstrap.sh --no-install -p "systemd"
   systemctl --user enable --now clip-listen.service
   ```
+  On the remote server, allow OpenSSH to replace stale forwarded sockets in
+  `/etc/ssh/sshd_config.d/99-clip.conf`:
+  ```text
+  StreamLocalBindUnlink yes
+  ```
   And in `~/.ssh/config` for the remote host:
   ```sshconfig
   Host your-remote
-    RemoteForward 127.0.0.1:2224 127.0.0.1:2224
+    RemoteForward /run/user/1000/clip.sock /run/user/1000/clip.sock
   ```
-  On the remote host, add `export CLIP_REMOTE_PORT=2224` to `~/.zshenv` or
-  `~/.zshrc` (or forward a Unix socket to
-  `${XDG_RUNTIME_DIR:-$HOME/.cache}/clip.sock` with `StreamLocalBindUnlink yes`
-  on the server, which needs no environment variable). `clipboard-backend` will
-  route `clip`, `xclip`, and `xsel` through `remote-copy` to your local
-  `clip-listen`, and automatically fall back to `osc52` when no listener is
-  reachable.
+  No environment variables are needed on the remote host: `clipboard-backend`
+  automatically detects `${XDG_RUNTIME_DIR:-$HOME/.cache}/clip.sock` and routes
+  `clip`, `xclip`, and `xsel` through `remote-copy` to your local `clip-listen`
+  (falling back to `osc52` when no listener is reachable). If you cannot edit
+  `sshd_config`, use TCP forwarding instead (`clip-listen --port 2224`,
+  `RemoteForward 127.0.0.1:2224 127.0.0.1:2224`, and `export CLIP_REMOTE_PORT=2224`).
 
 ### Typical usage
 

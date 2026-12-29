@@ -4,7 +4,7 @@ After=graphical-session.target
 PartOf=graphical-session.target
 
 [Service]
-ExecStart=%h/.local/bin/clip-listen --port 2224
+ExecStart=%h/.local/bin/clip-listen --socket %t/clip.sock
 Restart=on-failure
 RestartSec=2
 
