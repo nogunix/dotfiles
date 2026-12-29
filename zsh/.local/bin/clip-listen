@@ -15,7 +15,7 @@ self_abs="$self_dir/${self_path##*/}"
 # nothing. Every failure path exits without answering.
 handle_connection() {
   local max_bytes="${CLIP_REMOTE_MAX_BYTES:-1048576}"
-  local data data_bytes copy_cmd backend
+  local payload data_bytes copy_cmd backend
 
   # This is the local end, so pick a local backend. Inherited from the shell
   # that started the listener (a tmux pane, an SSH login), TMUX and SSH_* would
@@ -26,10 +26,15 @@ handle_connection() {
   export CLIP_REMOTE_DISABLE=1
 
   # Read at most one byte past the limit, so a client that never stops
-  # sending cannot make this handler buffer without bound. The sentinel
-  # preserves trailing newlines stripped by command substitution.
-  data="$(head -c "$((max_bytes + 1))" && printf x)"
-  data="${data%x}"
+  # sending cannot make this handler buffer without bound. The payload goes
+  # to a file, never a shell variable: bash drops NUL bytes from variables,
+  # which would let an oversized payload pass the size check and arrive cut.
+  payload="$(mktemp "${TMPDIR:-/tmp}/clip-listen.XXXXXX")" || return 1
+  # shellcheck disable=SC2064  # expand now: payload is local to this function
+  trap "rm -f -- '$payload'" EXIT
+  head -c "$((max_bytes + 1))" >"$payload"
+  data_bytes="$(wc -c <"$payload")"
+  data_bytes="${data_bytes//[[:space:]]/}"
 
   # "ok" must mean the local clipboard can take the copy. With no Wayland or
   # X11 display in this environment (a user unit started before the session
@@ -48,20 +53,19 @@ handle_connection() {
 
   # An empty payload is a probe (clipboard-backend checking for a listener):
   # answer it, but never wipe the local clipboard with it.
-  if [[ -z "$data" ]]; then
+  if ((data_bytes == 0)); then
     printf 'ok\n'
     return 0
   fi
 
-  data_bytes="$(LC_ALL=C; printf '%s' "${#data}")"
   if ((data_bytes > max_bytes)); then
-    printf 'clip-listen: ignoring oversized payload (%d bytes, limit: %d)\n' "$data_bytes" "$max_bytes" >&2
+    printf 'clip-listen: ignoring oversized payload (over %d bytes)\n' "$max_bytes" >&2
     return 1
   fi
 
   copy_cmd="${CLIP_LISTEN_CMD:-$self_dir/clipboard-copy}"
   # stdout is the connection; keep the backend's output off it.
-  printf '%s' "$data" | "$copy_cmd" >&2 || return 1
+  "$copy_cmd" <"$payload" >&2 || return 1
   printf 'ok\n'
 }
 

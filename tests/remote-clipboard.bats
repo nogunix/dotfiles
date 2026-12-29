@@ -201,7 +201,7 @@ iso_handle() {
   local iso="$TEST_TMP/iso"
   mkdir -p "$iso"
   local cmd
-  for cmd in bash cat dirname base64 tr head; do
+  for cmd in bash cat dirname base64 tr head mktemp wc rm; do
     ln -sf "$(command -v "$cmd")" "$iso/$cmd"
   done
   run env -u WAYLAND_DISPLAY -u DISPLAY -u TMUX -u SSH_TTY -u SSH_CONNECTION \
@@ -329,7 +329,28 @@ iso_handle() {
 
   CLIP_LISTEN_CMD="$SAVE_HELPER" "$BIN_DIR/clip-listen" --socket "$SOCK_PATH" 3>&- &
   SRV_PID=$!
-  sleep 0.5
-  run env CLIP_REMOTE_SOCKET="$SOCK_PATH" "$BIN_DIR/remote-copy" --probe
+  # The stale socket file already exists, so wait for an answer, not a file.
+  local i=0
+  until CLIP_REMOTE_SOCKET="$SOCK_PATH" "$BIN_DIR/remote-copy" --probe; do
+    ((i < 50)) || { echo "listener never answered"; false; }
+    sleep 0.1
+    i=$((i + 1))
+  done
+}
+
+@test "clip-listen --handle counts NUL bytes against the limit" {
+  # bash drops NUL from variables; counting a variable let NUL + 5 bytes pass
+  # a 5-byte limit and arrive cut to 5.
+  run env CLIP_REMOTE_MAX_BYTES=5 CLIP_LISTEN_CMD="$SAVE_HELPER" \
+    bash -c "printf '\\0abcdeF' | '$BIN_DIR/clip-listen' --handle"
+  [ "$status" -ne 0 ]
+  [[ "$output" != *ok* ]]
+  [ ! -e "$OUT_FILE" ]
+
+  # Exactly at the limit, trailing newline included, still copies.
+  run env CLIP_REMOTE_MAX_BYTES=5 CLIP_LISTEN_CMD="$SAVE_HELPER" \
+    bash -c "printf 'abcd\\n' | '$BIN_DIR/clip-listen' --handle"
   [ "$status" -eq 0 ]
+  [ "$output" = "ok" ]
+  [ "$(cat "$OUT_FILE" && printf x)" = $'abcd\nx' ]
 }

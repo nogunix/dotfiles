@@ -177,6 +177,43 @@ fake_ctags() {
   [[ "$(pm_log)" != *"universal-ctags"* ]]
 }
 
+# A dnf stub whose install really puts a Universal Ctags on PATH.
+dnf_installs_universal_ctags() {
+  cat >"$BIN/dnf" <<STUB
+#!/bin/bash
+printf 'dnf %s\n' "\$*" >>"\$PM_LOG"
+# Only the ctags install provides it; the base-tools install runs first.
+case "\$*" in
+  *universal-ctags*)
+    printf '#!/bin/bash\necho "Universal Ctags 6.1.0"\n' >"$BIN/ctags"
+    $(command -v chmod) +x "$BIN/ctags"
+    ;;
+esac
+STUB
+  chmod +x "$BIN/dnf"
+}
+
+@test "confirms the installed Universal Ctags is the one on PATH" {
+  dnf_installs_universal_ctags
+
+  bootstrap -p "ctags"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Installed ctags via dnf: Universal Ctags 6.1.0"* ]]
+}
+
+@test "says so when the install leaves another ctags first on PATH" {
+  # dnf "succeeds" but the Exuberant ctags is still what PATH finds, as with
+  # an old one in /usr/local/bin ahead of /usr/bin.
+  stub dnf
+  fake_ctags "Exuberant Ctags 5.8, Copyright (C) 1996-2009 Darren Hiebert"
+
+  bootstrap -p "ctags"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"but the ctags on PATH is still: Exuberant Ctags 5.8"* ]]
+  [[ "$output" == *"Put Universal Ctags first on PATH"* ]]
+  [[ "$output" != *"Installed ctags via dnf:"* ]]
+}
+
 @test "installs Universal Ctags over an Exuberant or BSD ctags" {
   stub dnf
   fake_ctags "Exuberant Ctags 5.8, Copyright (C) 1996-2009 Darren Hiebert"

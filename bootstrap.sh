@@ -147,8 +147,17 @@ install_ctags_cli_if_requested() {
 
   local pm
   if pm="$(detect_pm)" && pm_install_ctags "$pm"; then
-    log "Installed ctags via $pm."
-    return 0
+    # The new one only helps if it is the ctags PATH finds first; an older
+    # one in /usr/local/bin, say, would still be what gutentags runs.
+    hash -r
+    version="$(ctags --version 2>/dev/null | head -n1)" || version=""
+    if [[ "$version" == *"Universal Ctags"* ]]; then
+      log "Installed ctags via $pm: $version"
+      return 0
+    fi
+    err "Installed Universal Ctags via $pm, but the ctags on PATH is still: ${version:-not Universal Ctags}"
+    err "Put Universal Ctags first on PATH (\`command -v ctags\`: $(command -v ctags || echo none))."
+    return 1
   fi
 
   err "Failed to install ctags automatically."
