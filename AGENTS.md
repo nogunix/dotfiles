@@ -13,6 +13,8 @@ Treat it as an operational repo, not just a collection of config files.
 
 - `bootstrap.sh`: entrypoint for install, stow, unstow, backup, and optional package installation.
 - `zsh/.local/bin/`: compatibility wrappers and helper commands.
+- `systemd/.config/systemd/user/`: optional `clip-listen.service` (not in
+  `DEFAULT_STOW_PKGS`; stow it with `-p systemd`).
 - `zsh/.zshrc`: interactive shell behavior and plugin loading.
 - `zsh/.zshenv`: PATH entries every zsh needs, including non-interactive ones.
 - `nvim/.config/nvim/`: Neovim configuration (Lazy.nvim based).
@@ -91,6 +93,17 @@ Treat it as an operational repo, not just a collection of config files.
 - `clipboard-copy` should delegate to the selected backend.
 - Backend priority belongs in `zsh/.local/bin/clipboard-backend` and should remain `wl-copy` -> local `xclip`/`xsel` -> `remote` (`RemoteForward` listener when reachable) -> `osc52` for SSH/tmux -> `pbcopy` on local macOS -> final `osc52` fallback unless intentionally changed.
 - Forwarded X11 displays (`DISPLAY` not starting with `:` or `unix:` when `SSH_TTY`/`SSH_CONNECTION` is set) are skipped so SSH sessions fall through to `remote` or `osc52`.
+- `remote` is chosen, and a `remote-copy` succeeds, only when `clip-listen`
+  answers `ok`. Never go back to a bare connect check: over `RemoteForward`,
+  sshd accepts on the forwarded socket or port even when no listener runs on
+  the local machine, and drops the data.
+- `clip-listen --handle` is the local end: it unsets `TMUX`/`SSH_*` and sets
+  `CLIP_REMOTE_DISABLE=1` before copying, so it can never pick `remote` and
+  send a copy back into itself. Its stdout is the connection; keep backend
+  output off it.
+- Tests that pretend to be in SSH or tmux must not reach a real
+  `clip-listen` on the host: set `CLIP_REMOTE_DISABLE=1`, or point
+  `XDG_RUNTIME_DIR` at a temp dir and unset `CLIP_REMOTE_*`.
 - `xclip` and `xsel` wrappers should preserve copy-style compatibility where possible.
 - OSC 52 is copy-only here; do not pretend remote clipboard readback is portable.
 - tmux clipboard integration should continue to work over SSH sessions.
@@ -136,6 +149,7 @@ bats tests/stow-integration.bats     # bootstrap.sh against the real stow
 bats tests/clipboard-backend.bats    # which backend gets chosen
 bats tests/clipboard-wrappers.bats   # what each wrapper does with it
 bats tests/clipboard-integration.bats
+bats tests/remote-clipboard.bats     # remote-copy <-> clip-listen over a socket
 bats tests/clipboard-macos.bats      # macOS only; skips elsewhere
 bats tests/osc52.bats
 bats tests/config-portability.bats   # zsh -n / bash -n / lua / hardcoded $HOME

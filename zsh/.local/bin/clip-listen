@@ -8,6 +8,11 @@ case "$self_path" in
 esac
 self_abs="$self_dir/${self_path##*/}"
 
+# One connection: read the payload until the client half-closes, copy it, and
+# answer "ok". The answer is what tells the remote side that a listener really
+# exists: over RemoteForward, sshd accepts on the forwarded socket or port
+# whether or not this listener is running, so a successful connect proves
+# nothing. Every failure path exits without answering.
 handle_connection() {
   local max_bytes="${CLIP_REMOTE_MAX_BYTES:-1048576}"
   local data data_bytes copy_cmd
@@ -16,21 +21,31 @@ handle_connection() {
   data="$(cat && printf x)"
   data="${data%x}"
 
-  # Ignore empty probes (e.g. backend availability checks) so the local
-  # clipboard is never wiped by a 0-byte connection.
+  # An empty payload is a probe (clipboard-backend checking for a listener):
+  # answer it, but never wipe the local clipboard with it.
   if [[ -z "$data" ]]; then
+    printf 'ok\n'
     return 0
   fi
 
-  local LC_ALL=C
-  data_bytes="${#data}"
+  data_bytes="$(LC_ALL=C; printf '%s' "${#data}")"
   if ((data_bytes > max_bytes)); then
     printf 'clip-listen: ignoring oversized payload (%d bytes, limit: %d)\n' "$data_bytes" "$max_bytes" >&2
     return 1
   fi
 
+  # This is the local end, so pick a local backend. Inherited from the shell
+  # that started the listener (a tmux pane, an SSH login), TMUX and SSH_* would
+  # select remote-copy or osc52 instead; remote-copy could reach this very
+  # listener and recurse without bound. CLIP_REMOTE_DISABLE rules that out
+  # even when a CLIP_REMOTE_* variable points back here.
+  unset TMUX SSH_TTY SSH_CONNECTION
+  export CLIP_REMOTE_DISABLE=1
+
   copy_cmd="${CLIP_LISTEN_CMD:-$self_dir/clipboard-copy}"
-  printf '%s' "$data" | "$copy_cmd"
+  # stdout is the connection; keep the backend's output off it.
+  printf '%s' "$data" | "$copy_cmd" >&2 || return 1
+  printf 'ok\n'
 }
 
 if [[ "${1:-}" == "--handle" ]]; then
@@ -81,9 +96,14 @@ if [[ "$mode" == "unix" || (-z "$mode" && -n "$socket_path") ]]; then
     socket_path="${XDG_RUNTIME_DIR:-$HOME/.cache}/clip.sock"
   fi
   mkdir -p -- "$(dirname -- "$socket_path")"
+  # exec replaces this shell, so no trap could clean up afterwards; a stale
+  # socket from an earlier run is removed here instead.
   rm -f -- "$socket_path"
-  trap 'rm -f -- "$socket_path"' EXIT INT TERM
-  exec socat "UNIX-LISTEN:$socket_path,fork,mode=0600" "EXEC:$self_abs --handle"
+  listen_addr="UNIX-LISTEN:$socket_path,fork,mode=0600"
 else
-  exec socat "TCP-LISTEN:$port,bind=$host,fork,reuseaddr" "EXEC:$self_abs --handle"
+  listen_addr="TCP-LISTEN:$port,bind=$host,fork,reuseaddr"
 fi
+
+# -t: after the client half-closes, socat waits only this long for the
+# handler's answer (default 0.5 s), which a slow clipboard tool can exceed.
+exec socat -t 5 "$listen_addr" "EXEC:$self_abs --handle"

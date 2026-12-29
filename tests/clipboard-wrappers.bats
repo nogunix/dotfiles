@@ -19,6 +19,10 @@ setup() {
   for cmd in bash cat base64 tr dirname; do
     ln -s "$(command -v "$cmd")" "$ISO/$cmd"
   done
+
+  # Never reach a clip-listen running on this machine: SSH/tmux cases here
+  # must pick osc52, and a test payload must not land in the real clipboard.
+  export CLIP_REMOTE_DISABLE=1
 }
 
 teardown() {

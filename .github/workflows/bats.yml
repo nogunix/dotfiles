@@ -28,7 +28,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            bats stow zsh tmux neovim xclip xsel xvfb
+            bats stow zsh tmux neovim xclip xsel xvfb socat
 
       - name: Run tests
         timeout-minutes: 10
@@ -62,7 +62,7 @@ jobs:
           dnf -y install --setopt=install_weak_deps=False \
             bats git stow zsh tmux neovim \
             xclip xsel xorg-x11-server-Xvfb \
-            procps-ng findutils diffutils
+            procps-ng findutils diffutils socat
 
       - uses: actions/checkout@v7
 
@@ -135,7 +135,7 @@ jobs:
           dnf -y install --setopt=install_weak_deps=False \
             bats git stow zsh tmux neovim \
             xclip xsel xorg-x11-server-Xvfb \
-            procps-ng findutils diffutils \
+            procps-ng findutils diffutils socat \
             cmake make gcc-c++ python3 elfutils-devel libcurl-devel \
             binutils-devel zlib-devel openssl-devel
 

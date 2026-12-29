@@ -318,7 +318,7 @@ copy backend:
 
 - Wayland via `wl-copy` when `$WAYLAND_DISPLAY` is available
 - Local X11 via `xclip` or `xsel` when `$DISPLAY` is a local display (forwarded SSH X11 displays are skipped)
-- `remote-copy` over an SSH `RemoteForward` listener when running in `tmux` or over SSH and the forwarded socket or port is reachable
+- `remote-copy` over an SSH `RemoteForward` listener when running in `tmux` or over SSH and `clip-listen` on your local machine answers through the forwarded socket or port
 - OSC 52 when running in `tmux` or over SSH without a usable display server or `RemoteForward` listener
 - `pbcopy` for local macOS sessions
 - OSC 52 as the final fallback
@@ -355,7 +355,8 @@ clipboard sync, use X11 forwarding, a desktop agent, or terminal-specific toolin
   ```text
   StreamLocalBindUnlink yes
   ```
-  And in `~/.ssh/config` for the remote host:
+  And in `~/.ssh/config` for the remote host (replace `1000` with your uid on
+  each side, see `id -u`):
   ```sshconfig
   Host your-remote
     RemoteForward /run/user/1000/clip.sock /run/user/1000/clip.sock
@@ -363,9 +364,15 @@ clipboard sync, use X11 forwarding, a desktop agent, or terminal-specific toolin
   No environment variables are needed on the remote host: `clipboard-backend`
   automatically detects `${XDG_RUNTIME_DIR:-$HOME/.cache}/clip.sock` and routes
   `clip`, `xclip`, and `xsel` through `remote-copy` to your local `clip-listen`
-  (falling back to `osc52` when no listener is reachable). If you cannot edit
-  `sshd_config`, use TCP forwarding instead (`clip-listen --port 2224`,
-  `RemoteForward 127.0.0.1:2224 127.0.0.1:2224`, and `export CLIP_REMOTE_PORT=2224`).
+  (falling back to `osc52` when no listener answers). `clip-listen` replies to
+  every copy, and only that reply counts: sshd keeps the forwarded socket open
+  even when `clip-listen` is not running on your local machine, so a successful
+  connect alone does not mean the copy arrived.
+  If you cannot edit `sshd_config`, use TCP forwarding instead
+  (`clip-listen --port 2224`, `RemoteForward 127.0.0.1:2224 127.0.0.1:2224`,
+  and `export CLIP_REMOTE_PORT=2224` on the remote host only). Note that any
+  user on the remote host can connect to that port and write to your local
+  clipboard; the Unix socket is private to you (sshd creates it with mode 0600).
 
 ### Typical usage
 
