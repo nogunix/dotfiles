@@ -100,7 +100,11 @@ Treat it as an operational repo, not just a collection of config files.
 - `clip-listen --handle` is the local end: it unsets `TMUX`/`SSH_*` and sets
   `CLIP_REMOTE_DISABLE=1` before copying, so it can never pick `remote` and
   send a copy back into itself. Its stdout is the connection; keep backend
-  output off it.
+  output off it. It answers nothing, probes included, when the local
+  backend would be `osc52`: with no display in the service environment
+  that copy would only reach the journal.
+- A `remote-copy` that gets no answer falls back to `osc52-copy` with the
+  same payload, so a listener that dies after the probe still copies.
 - Tests that pretend to be in SSH or tmux must not reach a real
   `clip-listen` on the host: set `CLIP_REMOTE_DISABLE=1`, or point
   `XDG_RUNTIME_DIR` at a temp dir and unset `CLIP_REMOTE_*`.

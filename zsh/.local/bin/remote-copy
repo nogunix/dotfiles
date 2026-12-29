@@ -96,11 +96,23 @@ if [[ -n "$port" ]]; then
   deliver tcp "$host" "$port" && exit 0
 fi
 
-if ((probe == 0)); then
-  if ((tried == 0)); then
-    printf 'remote-copy: no remote clipboard socket (%s) or CLIP_REMOTE_PORT configured\n' "$socket_path" >&2
-  else
-    printf 'remote-copy: no clip-listen answered; is it running on the local machine?\n' >&2
-  fi
+if ((probe == 1)); then
+  exit 1
 fi
-exit 1
+
+if ((tried == 0)); then
+  printf 'remote-copy: no remote clipboard socket (%s) or CLIP_REMOTE_PORT configured\n' "$socket_path" >&2
+else
+  printf 'remote-copy: no clip-listen answered; is it running on the local machine?\n' >&2
+fi
+
+# The probe in clipboard-backend can pass and the copy still fail (the local
+# clipboard tool broke, or the listener stopped in between). Fall back to
+# OSC 52 then, as clipboard-backend would have done without a listener.
+self_path="${BASH_SOURCE[0]}"
+case "$self_path" in
+  */*) self_dir="$(cd -- "${self_path%/*}" && pwd)" ;;
+  *)   self_dir="$PWD" ;;
+esac
+printf 'remote-copy: falling back to OSC 52\n' >&2
+printf '%s' "$data" | exec "$self_dir/osc52-copy"

@@ -115,15 +115,19 @@ remote_env() {
   [ "$(cat "$OUT_FILE")" = "via-xsel" ]
 }
 
-@test "remote-copy fails when the socket accepts but no listener answers" {
+@test "remote-copy falls back to osc52 when the socket accepts but no listener answers" {
   start_silent_listener
 
+  # The probe passed earlier (or the listener died since): the copy must still
+  # reach the terminal rather than fail.
   run env CLIP_REMOTE_SOCKET="$SOCK_PATH" "$BIN_DIR/remote-copy" "lost"
-  [ "$status" -eq 1 ]
+  [ "$status" -eq 0 ]
   [[ "$output" == *"no clip-listen answered"* ]]
+  [[ "$output" == *$'\e]52;c;bG9zdA==\a'* ]]
 
   run env CLIP_REMOTE_SOCKET="$SOCK_PATH" "$BIN_DIR/remote-copy" --probe
   [ "$status" -eq 1 ]
+  [ -z "$output" ]
 }
 
 @test "clip falls back to osc52 when the socket accepts but no listener answers" {
@@ -173,6 +177,51 @@ HELPER
   # The backend's own output must not corrupt the answer on the connection.
   [ "$output" = "ok" ]
   [ "$(cat "$OUT_FILE")" = "TMUX=unset SSH_TTY=unset SSH_CONNECTION=unset DISABLE=1" ]
+}
+
+# Run clip-listen --handle with the real clipboard-copy, seeing only the repo's
+# bin dir and the ISO dir: no host xclip/pbcopy/wl-copy decides the outcome.
+iso_handle() {
+  local iso="$TEST_TMP/iso"
+  mkdir -p "$iso"
+  local cmd
+  for cmd in bash cat dirname base64 tr; do
+    ln -sf "$(command -v "$cmd")" "$iso/$cmd"
+  done
+  run env -u WAYLAND_DISPLAY -u DISPLAY -u TMUX -u SSH_TTY -u SSH_CONNECTION \
+    -u CLIP_LISTEN_CMD PATH="$BIN_DIR:$iso" OSTYPE=linux-gnu "$@" \
+    bash -c "printf '%s' \"\$PAYLOAD\" | '$BIN_DIR/clip-listen' --handle"
+}
+
+@test "clip-listen --handle stays silent when only osc52 is left locally" {
+  # A user unit started without DISPLAY/WAYLAND_DISPLAY: answering "ok" would
+  # send the copy into the journal as an escape sequence.
+  iso_handle PAYLOAD=""
+  [ "$status" -ne 0 ]
+  [[ "$output" != *ok* ]]
+  [[ "$output" == *"no local clipboard"* ]]
+
+  iso_handle PAYLOAD="payload"
+  [ "$status" -ne 0 ]
+  [[ "$output" != *ok* ]]
+  [[ "$output" != *$'\e]52'* ]]
+}
+
+@test "clip-listen --handle answers and copies through a real local backend" {
+  local iso="$TEST_TMP/iso"
+  mkdir -p "$iso"
+  printf '#!/bin/bash\ncat >"%s"\n' "$OUT_FILE" >"$iso/wl-copy"
+  chmod +x "$iso/wl-copy"
+
+  iso_handle WAYLAND_DISPLAY=wayland-0 PAYLOAD=""
+  [ "$status" -eq 0 ]
+  [ "$output" = "ok" ]
+  [ ! -e "$OUT_FILE" ]
+
+  iso_handle WAYLAND_DISPLAY=wayland-0 PAYLOAD="payload"
+  [ "$status" -eq 0 ]
+  [ "$output" = "ok" ]
+  [ "$(cat "$OUT_FILE")" = "payload" ]
 }
 
 @test "clip-listen --handle does not answer when the copy fails" {

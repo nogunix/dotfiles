@@ -350,6 +350,11 @@ clipboard sync, use X11 forwarding, a desktop agent, or terminal-specific toolin
   ./bootstrap.sh --no-install -p "systemd"
   systemctl --user enable --now clip-listen.service
   ```
+  The service needs your session's `WAYLAND_DISPLAY` or `DISPLAY`; GNOME and
+  KDE import them into the user manager. Elsewhere, run
+  `systemctl --user import-environment WAYLAND_DISPLAY DISPLAY` in your session
+  startup and restart the service. Without a local clipboard, `clip-listen`
+  does not answer, so remote copies use OSC 52 instead of being lost.
   On the remote server, allow OpenSSH to replace stale forwarded sockets in
   `/etc/ssh/sshd_config.d/99-clip.conf`:
   ```text
@@ -367,7 +372,8 @@ clipboard sync, use X11 forwarding, a desktop agent, or terminal-specific toolin
   (falling back to `osc52` when no listener answers). `clip-listen` replies to
   every copy, and only that reply counts: sshd keeps the forwarded socket open
   even when `clip-listen` is not running on your local machine, so a successful
-  connect alone does not mean the copy arrived.
+  connect alone does not mean the copy arrived. If a copy gets no answer
+  after all, `remote-copy` sends it over OSC 52 instead.
   If you cannot edit `sshd_config`, use TCP forwarding instead
   (`clip-listen --port 2224`, `RemoteForward 127.0.0.1:2224 127.0.0.1:2224`,
   and `export CLIP_REMOTE_PORT=2224` on the remote host only). Note that any
