@@ -211,6 +211,12 @@ branch is tested once you open its pull request (or by hand through
 then ran every job twice, and hosted macOS runners are scarce enough that
 the duplicates were left unassigned and failed without running a step.
 
+For the same reason the macOS jobs (both `macos-latest` suites and
+`nvim plugins (macos-latest)`) skip pushes to `main`: a merge repeats
+what its pull request already ran, and those repeats were cancelled
+unassigned. A commit pushed straight to `main` therefore gets no macOS
+run; dispatch the workflow by hand if it needs one.
+
 Two consequences worth remembering when writing tests:
 
 - Container jobs run as **root**, so anything asserting that a permission bit is
