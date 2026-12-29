@@ -74,6 +74,18 @@ remote_clipboard_available() {
   "$self_dir/remote-copy" --probe >/dev/null 2>&1
 }
 
+# On macOS, pbcopy is the standard for local sessions, a local tmux
+# included. Choosing OSC 52 there made every copy depend on tmux's
+# set-clipboard and on the terminal allowing clipboard writes, and a
+# `copy-pipe` to clip wrote the sequence into a pipe tmux discards. Over
+# SSH the pasteboard here is the remote one, so SSH still goes below.
+if [[ "${OSTYPE:-}" == "darwin"* && -z "${SSH_TTY:-}" && -z "${SSH_CONNECTION:-}" ]]; then
+  if real_pbcopy="$(find_real_command pbcopy 2>/dev/null)"; then
+    printf 'pbcopy:%s\n' "$real_pbcopy"
+    exit 0
+  fi
+fi
+
 # If we are in tmux or SSH, prioritize a live RemoteForward clipboard listener
 # when present, and otherwise fall back to OSC 52 for the local terminal.
 if [[ -n "${TMUX:-}" || -n "${SSH_TTY:-}" || -n "${SSH_CONNECTION:-}" ]]; then
@@ -83,14 +95,6 @@ if [[ -n "${TMUX:-}" || -n "${SSH_TTY:-}" || -n "${SSH_CONNECTION:-}" ]]; then
   fi
   printf 'osc52:%s/osc52-copy\n' "$self_dir"
   exit 0
-fi
-
-# On macOS, pbcopy is the standard for local sessions.
-if [[ "${OSTYPE:-}" == "darwin"* ]]; then
-  if real_pbcopy="$(find_real_command pbcopy 2>/dev/null)"; then
-    printf 'pbcopy:%s\n' "$real_pbcopy"
-    exit 0
-  fi
 fi
 
 printf 'osc52:%s/osc52-copy\n' "$self_dir"

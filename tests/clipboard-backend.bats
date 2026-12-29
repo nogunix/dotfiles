@@ -118,6 +118,8 @@ teardown() {
   unset WAYLAND_DISPLAY
   unset DISPLAY
   unset SSH_TTY
+  # Not macOS, where a local tmux now uses pbcopy (tested below).
+  export OSTYPE=linux-gnu
 
   TMUX=/tmp/tmux-1000/default,1,0 run "$BIN_DIR/clipboard-backend"
   [ "$status" -eq 0 ]
@@ -241,6 +243,26 @@ teardown() {
   export SSH_CONNECTION="192.168.20.102 48308 192.168.20.112 22"
 
   CLIP_REMOTE_PROBE=0 run "$BIN_DIR/clipboard-backend"
+  [ "$status" -eq 0 ]
+  [[ "$output" == "osc52:"* ]]
+}
+
+@test "uses pbcopy in a local tmux on macOS" {
+  export OSTYPE=darwin21
+  unset WAYLAND_DISPLAY DISPLAY SSH_TTY SSH_CONNECTION
+
+  TMUX=/tmp/tmux-501/default,1,0 run "$BIN_DIR/clipboard-backend"
+  [ "$status" -eq 0 ]
+  [ "$output" = "pbcopy:$STUB_BIN_DIR/pbcopy" ]
+}
+
+@test "keeps osc52 for tmux over SSH on macOS" {
+  # Over SSH the local pasteboard belongs to the remote machine.
+  export OSTYPE=darwin21
+  unset WAYLAND_DISPLAY DISPLAY SSH_TTY
+
+  TMUX=/tmp/tmux-501/default,1,0 SSH_CONNECTION="1.2.3.4 1234 5.6.7.8 22" \
+    run "$BIN_DIR/clipboard-backend"
   [ "$status" -eq 0 ]
   [[ "$output" == "osc52:"* ]]
 }

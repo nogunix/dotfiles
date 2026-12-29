@@ -320,9 +320,9 @@ copy backend:
 
 - Wayland via `wl-copy` when `$WAYLAND_DISPLAY` is available
 - Local X11 via `xclip` or `xsel` when `$DISPLAY` is a local display (forwarded SSH X11 displays are skipped)
+- `pbcopy` for macOS sessions that are not over SSH, a local `tmux` included
 - `remote-copy` over an SSH `RemoteForward` listener when running in `tmux` or over SSH and `clip-listen` on your local machine answers through the forwarded socket or port
 - OSC 52 when running in `tmux` or over SSH without a usable display server or `RemoteForward` listener
-- `pbcopy` for local macOS sessions
 - OSC 52 as the final fallback
 
 ### What works
