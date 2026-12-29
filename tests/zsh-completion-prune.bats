@@ -89,3 +89,35 @@ run_prune() {
   [[ "$output" == *"rc=1"* ]]
   [ -L "$FPATH_DIR/notacomp" ]
 }
+
+# _zsh_compinit runs the full, audited compinit only when the dump is older
+# than a day; otherwise compinit -C. compinit, zcompile and the prune step are
+# stubbed so only that decision is under test.
+run_compinit() {
+  awk '/^_zsh_compinit\(\) \{/,/^\}/' \
+    "$BATS_TEST_DIRNAME/../zsh/.zshrc" >"$TMPDIR/compinit.zsh"
+  [ -s "$TMPDIR/compinit.zsh" ]
+  run env HOME="$TMPDIR" ZDOTDIR="$TMPDIR" zsh -f -c "
+    source '$TMPDIR/compinit.zsh'
+    compinit() { print -r -- \"compinit \$*\" }
+    zcompile() { : }
+    _zsh_prune_broken_completions() { return 1 }
+    _zsh_compinit
+  "
+}
+
+@test "compinit trusts a dump younger than a day" {
+  touch "$TMPDIR/.zcompdump"
+
+  run_compinit
+  [ "$status" -eq 0 ]
+  [ "$output" = "compinit -C -d $TMPDIR/.zcompdump" ]
+}
+
+@test "compinit rebuilds a dump older than a day" {
+  touch -t 202001010000 "$TMPDIR/.zcompdump"
+
+  run_compinit
+  [ "$status" -eq 0 ]
+  [ "$output" = "compinit -d $TMPDIR/.zcompdump" ]
+}

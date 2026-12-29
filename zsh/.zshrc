@@ -87,6 +87,9 @@ _zsh_prune_broken_completions() {
 # fpath when zinit is sourced, long after this point in the file.
 # The full security audit is done at most once a day; -C reuses the dump otherwise.
 _zsh_compinit() {
+  # (#q...) below is a glob qualifier only with extended_glob; without it the
+  # test sees a non-empty literal and runs a full compinit every time.
+  setopt local_options extended_glob
   autoload -Uz compinit
   local dump=${ZDOTDIR:-$HOME}/.zcompdump
 
@@ -132,9 +135,11 @@ setopt no_beep                # Disable terminal bell
 autoload -Uz history-search-end
 zle -N history-beginning-search-backward-end history-search-end
 zle -N history-beginning-search-forward-end history-search-end
+# bindkey -e first: with EDITOR=nvim inherited, the main keymap starts as
+# viins, and selecting emacs afterwards would drop these two bindings.
+bindkey -e
 bindkey "^P" history-beginning-search-backward-end
 bindkey "^N" history-beginning-search-forward-end
-bindkey -e
 
 #==============================================================================
 # Zinit (Plugin Manager)
@@ -262,7 +267,7 @@ clip() {
     printf '%s' "$osc52"
   elif [[ "${TERM:-}" == screen* ]]; then
     # Screen passthrough: \eP\e]52;... \a\e\
-    printf '\033P\033%s\033\\' "$osc52"
+    printf '\033P%s\033\\' "$osc52"
   else
     printf '%s' "$osc52"
   fi

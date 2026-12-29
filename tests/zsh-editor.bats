@@ -39,3 +39,18 @@ teardown() {
   [ "$status" -eq 0 ]
   [ "$output" = "[unset]" ]
 }
+
+@test "Ctrl-P keeps prefix history search when EDITOR=nvim is inherited" {
+  # EDITOR containing "vi" makes viins the starting keymap; bindkey -e after
+  # the ^P/^N bindings would then drop them (tmux panes, nested shells).
+  mkdir -p "$EDITOR_TMP/home" "$EDITOR_TMP/zdot"
+  cp "$BATS_TEST_DIRNAME/../zsh/.zshrc" "$BATS_TEST_DIRNAME/../zsh/.zshenv" \
+    "$EDITOR_TMP/zdot/"
+
+  run env -u CLAUDECODE ANTIGRAVITY_AGENT=1 EDITOR=nvim VISUAL=nvim \
+    HOME="$EDITOR_TMP/home" ZDOTDIR="$EDITOR_TMP/zdot" \
+    "$ZSH_BIN" -i -c 'bindkey "^P"; bindkey "^N"'
+  [ "$status" -eq 0 ]
+  [[ "$output" == *'"^P" history-beginning-search-backward-end'* ]]
+  [[ "$output" == *'"^N" history-beginning-search-forward-end'* ]]
+}

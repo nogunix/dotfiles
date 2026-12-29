@@ -16,6 +16,9 @@ backend="$("$self_dir/clipboard-backend")"
 backend_name="${backend%%:*}"
 backend_cmd="${backend#*:}"
 
+# Output mode hands the command line, untouched, to a real xclip.
+orig_args=("$@")
+
 while (($# > 0)); do
   case "$1" in
     -selection|-sel)
@@ -60,9 +63,38 @@ case "$selection" in
     ;;
 esac
 
+# Reading needs a real local clipboard tool. OSC 52 and remote-copy are
+# copy-only by design (AGENTS.md), so refuse rather than pretend.
 if [[ "$mode" == "output" ]]; then
-  printf 'xclip wrapper: reading the local terminal clipboard over SSH is not supported\n' >&2
+  case "$backend_name" in
+    xclip)
+      exec "$backend_cmd" ${orig_args[@]+"${orig_args[@]}"}
+      ;;
+    xsel)
+      case "$selection" in
+        primary|p) exec "$backend_cmd" --output --primary ;;
+        *)         exec "$backend_cmd" --output --clipboard ;;
+      esac
+      ;;
+  esac
+  printf 'xclip wrapper: cannot read the clipboard through the %s backend (copy-only)\n' "$backend_name" >&2
   exit 1
+fi
+
+# -f copies its input and also passes it on to stdout.
+if [[ "$mode" == "filter" ]]; then
+  if [[ "$backend_name" == xclip ]]; then
+    exec "$backend_cmd" -selection "$selection" -f ${files[@]+"${files[@]}"}
+  fi
+  # Other backends do not echo, so keep a copy to replay after copying.
+  filter_tmp="$(mktemp "${TMPDIR:-/tmp}/xclip-filter.XXXXXX")"
+  trap 'rm -f -- "$filter_tmp"' EXIT
+  if ((${#files[@]} > 0)); then
+    cat "${files[@]}" >"$filter_tmp"
+  else
+    cat >"$filter_tmp"
+  fi
+  files=("$filter_tmp")
 fi
 
 case "$backend_name" in
@@ -94,7 +126,5 @@ case "$backend_name" in
 esac
 
 if [[ "$mode" == "filter" ]]; then
-  if ((${#files[@]} > 0)); then
-    cat "${files[@]}"
-  fi
+  cat "${files[@]}"
 fi

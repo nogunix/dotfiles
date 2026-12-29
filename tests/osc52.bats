@@ -63,7 +63,8 @@ teardown() {
 @test "wraps the sequence in a DCS passthrough under screen" {
   run env TERM=screen.xterm-256color "$OSC52" in-screen
   [ "$status" -eq 0 ]
-  [[ "$output" == $'\eP\e'* ]]
+  # Exactly one ESC between the DCS introducer and the OSC: ESC P ESC ] 52.
+  [[ "$output" == $'\eP\e]52;c;'* ]]
   [[ "$output" == *$'\e\\' ]]
 }
 

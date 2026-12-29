@@ -102,9 +102,11 @@ detect_pm_and_install_base() {
   for bin in git stow curl; do
     have "$bin" || need+=("$bin")
   done
-  # Optional QoL tools (ignore if already installed)
-  for bin in neovim tmux zsh; do
-    have "$bin" || need+=("$bin")
+  # Optional QoL tools (ignore if already installed), as command:package:
+  # Neovim's binary is nvim, so checking for "neovim" never found it.
+  local pair
+  for pair in nvim:neovim tmux:tmux zsh:zsh; do
+    have "${pair%%:*}" || need+=("${pair#*:}")
   done
 
   ((${#need[@]}==0)) && { log "All required base tools already installed."; return; }
