@@ -29,6 +29,9 @@ case "$backend_name" in
   osc52)
     exec "$backend_cmd" "$@"
     ;;
+  remote)
+    exec "$backend_cmd" "$@"
+    ;;
 esac
 
 printf 'clipboard-copy: unsupported backend %s\n' "$backend_name" >&2

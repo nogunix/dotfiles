@@ -89,7 +89,8 @@ Treat it as an operational repo, not just a collection of config files.
 
 - `clip` should remain the stable user-facing copy command.
 - `clipboard-copy` should delegate to the selected backend.
-- Backend priority belongs in `zsh/.local/bin/clipboard-backend` and should remain `wl-copy` -> `xclip`/`xsel` -> `osc52` for SSH/tmux -> `pbcopy` on local macOS -> final `osc52` fallback unless intentionally changed.
+- Backend priority belongs in `zsh/.local/bin/clipboard-backend` and should remain `wl-copy` -> local `xclip`/`xsel` -> `remote` (`RemoteForward` listener when reachable) -> `osc52` for SSH/tmux -> `pbcopy` on local macOS -> final `osc52` fallback unless intentionally changed.
+- Forwarded X11 displays (`DISPLAY` not starting with `:` or `unix:` when `SSH_TTY`/`SSH_CONNECTION` is set) are skipped so SSH sessions fall through to `remote` or `osc52`.
 - `xclip` and `xsel` wrappers should preserve copy-style compatibility where possible.
 - OSC 52 is copy-only here; do not pretend remote clipboard readback is portable.
 - tmux clipboard integration should continue to work over SSH sessions.

@@ -317,8 +317,9 @@ This repository includes clipboard helpers that auto-select the best available
 copy backend:
 
 - Wayland via `wl-copy` when `$WAYLAND_DISPLAY` is available
-- X11 via `xclip` or `xsel` when `$DISPLAY` is available
-- OSC 52 when running in `tmux` or over SSH without a usable display server
+- Local X11 via `xclip` or `xsel` when `$DISPLAY` is a local display (forwarded SSH X11 displays are skipped)
+- `remote-copy` over an SSH `RemoteForward` listener when running in `tmux` or over SSH and the forwarded socket or port is reachable
+- OSC 52 when running in `tmux` or over SSH without a usable display server or `RemoteForward` listener
 - `pbcopy` for local macOS sessions
 - OSC 52 as the final fallback
 
@@ -341,9 +342,22 @@ clipboard sync, use X11 forwarding, a desktop agent, or terminal-specific toolin
 
 - iTerm2:
   Enable the setting that allows terminal apps to access the clipboard.
-- gnome-terminal / other VTE-based terminals:
-  Prefer `ssh -X` or `ssh -Y` so the remote host gets a working `$DISPLAY`.
-  The helper scripts will then use the remote system `xclip`/`xsel` instead of OSC 52.
+- gnome-terminal / Ptyxis / other VTE-based terminals (no OSC 52 support):
+  Use `clip-listen` on your local machine with SSH `RemoteForward`. On the local
+  machine (Wayland/X11/macOS), run:
+  ```bash
+  clip-listen --port 2224
+  ```
+  And in `~/.ssh/config` for the remote host:
+  ```sshconfig
+  Host your-remote
+    RemoteForward 127.0.0.1:2224 127.0.0.1:2224
+  ```
+  On the remote host, set `export CLIP_REMOTE_PORT=2224` (or forward a Unix
+  socket to `${XDG_RUNTIME_DIR:-$HOME/.cache}/clip.sock` with
+  `StreamLocalBindUnlink yes` on the server, which needs no environment
+  variable). `clipboard-backend` will then route `clip`, `xclip`, and `xsel`
+  through `remote-copy` to your local `clip-listen`.
 
 ### Typical usage
 

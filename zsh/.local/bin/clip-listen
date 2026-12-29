@@ -1,0 +1,89 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+self_path="${BASH_SOURCE[0]}"
+case "$self_path" in
+  */*) self_dir="$(cd -- "${self_path%/*}" && pwd)" ;;
+  *)   self_dir="$PWD" ;;
+esac
+self_abs="$self_dir/${self_path##*/}"
+
+handle_connection() {
+  local max_bytes="${CLIP_REMOTE_MAX_BYTES:-1048576}"
+  local data data_bytes copy_cmd
+
+  # Sentinel preserves trailing newlines stripped by command substitution.
+  data="$(cat && printf x)"
+  data="${data%x}"
+
+  # Ignore empty probes (e.g. backend availability checks) so the local
+  # clipboard is never wiped by a 0-byte connection.
+  if [[ -z "$data" ]]; then
+    return 0
+  fi
+
+  local LC_ALL=C
+  data_bytes="${#data}"
+  if ((data_bytes > max_bytes)); then
+    printf 'clip-listen: ignoring oversized payload (%d bytes, limit: %d)\n' "$data_bytes" "$max_bytes" >&2
+    return 1
+  fi
+
+  copy_cmd="${CLIP_LISTEN_CMD:-$self_dir/clipboard-copy}"
+  printf '%s' "$data" | "$copy_cmd"
+}
+
+if [[ "${1:-}" == "--handle" ]]; then
+  handle_connection
+  exit $?
+fi
+
+mode=""
+socket_path="${CLIP_REMOTE_SOCKET:-}"
+port="${CLIP_REMOTE_PORT:-2224}"
+host="${CLIP_REMOTE_HOST:-127.0.0.1}"
+
+while (($# > 0)); do
+  case "$1" in
+    --socket)
+      shift
+      socket_path="${1:-}"
+      mode="unix"
+      ;;
+    --port)
+      shift
+      port="${1:-2224}"
+      mode="tcp"
+      ;;
+    --host)
+      shift
+      host="${1:-127.0.0.1}"
+      ;;
+    -h|--help)
+      printf 'Usage: clip-listen [--port PORT | --socket PATH | --handle]\n'
+      exit 0
+      ;;
+    *)
+      printf 'clip-listen: unknown option "%s"\n' "$1" >&2
+      exit 1
+      ;;
+  esac
+  shift || true
+done
+
+if ! command -v socat >/dev/null 2>&1; then
+  printf 'clip-listen: socat is required to listen\n' >&2
+  exit 1
+fi
+
+if [[ "$mode" == "unix" || (-z "$mode" && -n "$socket_path") ]]; then
+  if [[ -z "$socket_path" ]]; then
+    socket_path="${XDG_RUNTIME_DIR:-$HOME/.cache}/clip.sock"
+  fi
+  mkdir -p -- "$(dirname -- "$socket_path")"
+  rm -f -- "$socket_path"
+  trap 'rm -f -- "$socket_path"' EXIT INT TERM
+  exec socat "UNIX-LISTEN:$socket_path,fork,mode=0600" "EXEC:$self_abs --handle"
+else
+  exec socat "TCP-LISTEN:$port,bind=$host,fork,reuseaddr" "EXEC:$self_abs --handle"
+fi

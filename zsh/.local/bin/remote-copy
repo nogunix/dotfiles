@@ -1,0 +1,76 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+max_bytes="${CLIP_REMOTE_MAX_BYTES:-1048576}"
+
+byte_len() {
+  local LC_ALL=C
+  printf '%s' "${#1}"
+}
+
+if (($# > 0)); then
+  data="$*"
+else
+  # Sentinel preserves trailing newlines stripped by command substitution.
+  data="$(cat && printf x)"
+  data="${data%x}"
+fi
+
+if [[ -z "$data" ]]; then
+  exit 0
+fi
+
+data_bytes="$(byte_len "$data")"
+if ((data_bytes > max_bytes)); then
+  printf 'remote-copy: refusing to copy %d bytes (limit: %d)\n' "$data_bytes" "$max_bytes" >&2
+  exit 1
+fi
+
+socket_path="${CLIP_REMOTE_SOCKET:-${XDG_RUNTIME_DIR:-$HOME/.cache}/clip.sock}"
+host="${CLIP_REMOTE_HOST:-127.0.0.1}"
+port="${CLIP_REMOTE_PORT:-}"
+
+send_unix() {
+  local path="$1"
+  if command -v socat >/dev/null 2>&1; then
+    printf '%s' "$data" | socat -u STDIN "UNIX-CONNECT:$path"
+  elif command -v python3 >/dev/null 2>&1; then
+    printf '%s' "$data" | python3 -c '
+import socket, sys
+s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+s.connect(sys.argv[1])
+s.sendall(sys.stdin.buffer.read())
+s.close()
+' "$path"
+  else
+    printf 'remote-copy: socat or python3 is required\n' >&2
+    return 1
+  fi
+}
+
+send_tcp() {
+  local target_host="$1"
+  local target_port="$2"
+  if command -v socat >/dev/null 2>&1; then
+    printf '%s' "$data" | socat -u STDIN "TCP:$target_host:$target_port"
+  elif command -v python3 >/dev/null 2>&1; then
+    printf '%s' "$data" | python3 -c '
+import socket, sys
+s = socket.create_connection((sys.argv[1], int(sys.argv[2])), timeout=2)
+s.sendall(sys.stdin.buffer.read())
+s.close()
+' "$target_host" "$target_port"
+  else
+    printf 'remote-copy: socat or python3 is required\n' >&2
+    return 1
+  fi
+}
+
+if [[ -S "$socket_path" ]]; then
+  send_unix "$socket_path"
+elif [[ -n "$port" ]]; then
+  send_tcp "$host" "$port"
+else
+  printf 'remote-copy: no remote clipboard socket (%s) or CLIP_REMOTE_PORT configured\n' "$socket_path" >&2
+  exit 1
+fi

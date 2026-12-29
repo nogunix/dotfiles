@@ -26,6 +26,15 @@ find_real_command() {
   return 1
 }
 
+is_forwarded_x11_display() {
+  [[ -n "${SSH_TTY:-}" || -n "${SSH_CONNECTION:-}" ]] || return 1
+  case "${DISPLAY:-}" in
+    ""|:*) return 1 ;;
+    unix:*) return 1 ;;
+    *) return 0 ;;
+  esac
+}
+
 # If we are in Wayland or X11, prioritize native tools if they are available.
 if [[ -n "${WAYLAND_DISPLAY:-}" ]]; then
   if real_wl_copy="$(find_real_command wl-copy 2>/dev/null)"; then
@@ -34,7 +43,7 @@ if [[ -n "${WAYLAND_DISPLAY:-}" ]]; then
   fi
 fi
 
-if [[ -n "${DISPLAY:-}" ]]; then
+if [[ -n "${DISPLAY:-}" ]] && ! is_forwarded_x11_display; then
   if real_xclip="$(find_real_command xclip 2>/dev/null)"; then
     printf 'xclip:%s\n' "$real_xclip"
     exit 0
@@ -45,9 +54,59 @@ if [[ -n "${DISPLAY:-}" ]]; then
   fi
 fi
 
-# If we are in tmux or SSH, prioritize OSC 52 because it's most likely to work
-# for the local terminal clipboard.
+remote_socket_reachable() {
+  local path="$1"
+  if command -v socat >/dev/null 2>&1; then
+    socat -u -T 1 OPEN:/dev/null "UNIX-CONNECT:$path" >/dev/null 2>&1
+  elif command -v python3 >/dev/null 2>&1; then
+    python3 -c '
+import socket, sys
+s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+s.settimeout(0.2)
+try:
+    s.connect(sys.argv[1])
+finally:
+    s.close()
+' "$path" >/dev/null 2>&1
+  else
+    return 1
+  fi
+}
+
+remote_tcp_reachable() {
+  local host="$1"
+  local port="$2"
+  if command -v python3 >/dev/null 2>&1; then
+    python3 -c '
+import socket, sys
+s = socket.create_connection((sys.argv[1], int(sys.argv[2])), timeout=0.2)
+s.close()
+' "$host" "$port" >/dev/null 2>&1
+  elif command -v socat >/dev/null 2>&1; then
+    socat -u -T 1 OPEN:/dev/null "TCP:$host:$port" >/dev/null 2>&1
+  else
+    (exec 3<>"/dev/tcp/$host/$port") >/dev/null 2>&1
+  fi
+}
+
+remote_clipboard_available() {
+  local socket_path="${CLIP_REMOTE_SOCKET:-${XDG_RUNTIME_DIR:-$HOME/.cache}/clip.sock}"
+  if [[ -S "$socket_path" ]] && remote_socket_reachable "$socket_path"; then
+    return 0
+  fi
+  if [[ -n "${CLIP_REMOTE_PORT:-}" ]] && remote_tcp_reachable "${CLIP_REMOTE_HOST:-127.0.0.1}" "$CLIP_REMOTE_PORT"; then
+    return 0
+  fi
+  return 1
+}
+
+# If we are in tmux or SSH, prioritize a live RemoteForward clipboard listener
+# when present, and otherwise fall back to OSC 52 for the local terminal.
 if [[ -n "${TMUX:-}" || -n "${SSH_TTY:-}" || -n "${SSH_CONNECTION:-}" ]]; then
+  if remote_clipboard_available; then
+    printf 'remote:%s/remote-copy\n' "$self_dir"
+    exit 0
+  fi
   printf 'osc52:%s/osc52-copy\n' "$self_dir"
   exit 0
 fi
