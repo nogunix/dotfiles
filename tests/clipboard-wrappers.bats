@@ -82,12 +82,46 @@ log() { cat "$COPY_LOG" 2>/dev/null; }
   [[ "$output" == *"cannot read the clipboard through the osc52 backend"* ]]
 }
 
-@test "xclip -o reads through a real local xclip with its own arguments" {
+@test "xclip -o reads through a real local xclip" {
   stub_backend xclip
   DISPLAY=:0 iso xclip -o -selection primary
 
   [ "$status" -eq 0 ]
-  [[ "$(log)" == *"argv: -o -selection primary"* ]]
+  [[ "$(log)" == *"argv: -selection primary -o"* ]]
+}
+
+@test "a bare -o reads CLIPBOARD whichever tool is installed" {
+  # Real xclip and xsel both default to PRIMARY; the wrappers copy to
+  # CLIPBOARD, so reading must not silently switch selections.
+  for wrapper in "xclip -o" "xsel -o"; do
+    for tool in xclip xsel; do
+      rm -f "$ISO/xclip" "$ISO/xsel"
+      : >"$COPY_LOG"
+      stub_backend "$tool"
+      DISPLAY=:0 iso $wrapper
+      [ "$status" -eq 0 ]
+      case "$tool" in
+        xclip) [[ "$(log)" == *"argv: -selection clipboard -o"* ]] ;;
+        xsel)  [[ "$(log)" == *"argv: --output --clipboard"* ]] ;;
+      esac || { echo "$wrapper via $tool: $(log)"; false; }
+    done
+  done
+}
+
+@test "xclip -o turns -selection=VALUE into separate arguments" {
+  stub_backend xclip
+  DISPLAY=:0 iso xclip -o -sel=primary
+
+  [ "$status" -eq 0 ]
+  [[ "$(log)" == *"argv: -selection primary -o"* ]]
+}
+
+@test "xclip -o keeps a requested target" {
+  stub_backend xclip
+  DISPLAY=:0 iso xclip -o -selection clipboard -t TARGETS
+
+  [ "$status" -eq 0 ]
+  [[ "$(log)" == *"argv: -selection clipboard -o -t TARGETS"* ]]
 }
 
 @test "xclip -o maps onto xsel --output when only xsel is installed" {
@@ -98,7 +132,7 @@ log() { cat "$COPY_LOG" 2>/dev/null; }
   [[ "$(log)" == *"argv: --output --primary"* ]]
 }
 
-@test "xsel -o reads through a real local xsel with its own arguments" {
+@test "xsel -o reads through a real local xsel" {
   stub_backend xsel
   DISPLAY=:0 iso xsel --output --primary
 

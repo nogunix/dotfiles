@@ -16,9 +16,6 @@ backend="$("$self_dir/clipboard-backend")"
 backend_name="${backend%%:*}"
 backend_cmd="${backend#*:}"
 
-# Output mode hands the command line, untouched, to a real xsel.
-orig_args=("$@")
-
 while (($# > 0)); do
   case "$1" in
     --clipboard|-b)
@@ -51,11 +48,13 @@ while (($# > 0)); do
 done
 
 # Reading needs a real local clipboard tool. OSC 52 and remote-copy are
-# copy-only by design (AGENTS.md), so refuse rather than pretend.
+# copy-only by design (AGENTS.md), so refuse rather than pretend. The selection
+# is passed explicitly: real xsel defaults to PRIMARY, this wrapper to
+# CLIPBOARD, and the answer must not depend on which tool is installed.
 if [[ "$mode" == "output" ]]; then
   case "$backend_name" in
     xsel)
-      exec "$backend_cmd" ${orig_args[@]+"${orig_args[@]}"}
+      exec "$backend_cmd" --output "--$selection"
       ;;
     xclip)
       exec "$backend_cmd" -selection "$selection" -o

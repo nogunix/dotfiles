@@ -3,6 +3,7 @@ set -euo pipefail
 
 selection="clipboard"
 mode="input"
+target=""
 files=()
 self_path="${BASH_SOURCE[0]}"
 # ${path%/*} leaves a bare filename untouched, so a slashless invocation
@@ -15,9 +16,6 @@ esac
 backend="$("$self_dir/clipboard-backend")"
 backend_name="${backend%%:*}"
 backend_cmd="${backend#*:}"
-
-# Output mode hands the command line, untouched, to a real xclip.
-orig_args=("$@")
 
 while (($# > 0)); do
   case "$1" in
@@ -37,7 +35,11 @@ while (($# > 0)); do
     -f)
       mode="filter"
       ;;
-    -loops|-loop|-verbose|-silent|-quiet|-display|-target|-t)
+    -target|-t)
+      shift || true
+      target="${1:-}"
+      ;;
+    -loops|-loop|-verbose|-silent|-quiet|-display)
       shift || true
       ;;
     --)
@@ -64,11 +66,17 @@ case "$selection" in
 esac
 
 # Reading needs a real local clipboard tool. OSC 52 and remote-copy are
-# copy-only by design (AGENTS.md), so refuse rather than pretend.
+# copy-only by design (AGENTS.md), so refuse rather than pretend. The command
+# line is rebuilt, not forwarded: real xclip does not parse -selection=VALUE,
+# and its own default (PRIMARY) differs from this wrapper's (CLIPBOARD), so a
+# bare -o would read a different selection depending on which tool is installed.
 if [[ "$mode" == "output" ]]; then
   case "$backend_name" in
     xclip)
-      exec "$backend_cmd" ${orig_args[@]+"${orig_args[@]}"}
+      if [[ -n "$target" ]]; then
+        exec "$backend_cmd" -selection "$selection" -o -t "$target"
+      fi
+      exec "$backend_cmd" -selection "$selection" -o
       ;;
     xsel)
       case "$selection" in
