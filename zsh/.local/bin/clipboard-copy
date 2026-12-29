@@ -9,6 +9,14 @@ case "$self_path" in
   *)   self_dir="$PWD" ;;
 esac
 
+# `clip TEXT` copies TEXT. Backends disagree on arguments (xclip reads them as
+# file names, xsel and pbcopy ignore them and wait on stdin), so turn TEXT
+# into stdin once, here, and give every backend the same input.
+if (($# > 0)); then
+  printf '%s' "$*" | "$self_dir/clipboard-copy"
+  exit $?
+fi
+
 backend="$("$self_dir/clipboard-backend")"
 backend_name="${backend%%:*}"
 backend_cmd="${backend#*:}"

@@ -448,3 +448,33 @@ STUB
   [ "$status" -eq 0 ]
   [[ "$(log)" == *"stdin: from-xsel"* ]]
 }
+
+@test "clip TEXT copies TEXT through every backend, never as a file name" {
+  # xclip reads arguments as file names; xsel and pbcopy ignore them and wait
+  # on stdin. clipboard-copy turns TEXT into stdin for all of them.
+  stub_backend xclip
+  DISPLAY=:0 iso clipboard-copy hello world
+  [ "$status" -eq 0 ]
+  [[ "$(log)" == *"argv: -selection clipboard"$'\n'* ]]
+  [[ "$(log)" == *"stdin: hello world"* ]]
+
+  rm -f "$ISO/xclip"
+  : >"$COPY_LOG"
+  unset WAYLAND_DISPLAY DISPLAY SSH_TTY SSH_CONNECTION TMUX
+  stub_backend pbcopy
+  iso_sh "export OSTYPE=darwin21; clipboard-copy from-args"
+  [ "$status" -eq 0 ]
+  [[ "$(log)" == *"stdin: from-args"* ]]
+}
+
+@test "the wrapper dir on PATH under a second name is not taken for a real xclip" {
+  # Fedora Atomic: /home -> /var/home puts the same ~/.local/bin on PATH
+  # twice. Picking the alias as the "real" xclip made the wrappers exec each
+  # other forever.
+  ln -s "$BIN_DIR" "$TEST_TMP/alias-bin"
+
+  run env -u WAYLAND_DISPLAY -u SSH_TTY -u SSH_CONNECTION -u TMUX DISPLAY=:0 \
+    PATH="$BIN_DIR:$TEST_TMP/alias-bin:$ISO" "$BIN_DIR/clipboard-backend"
+  [ "$status" -eq 0 ]
+  [ "$output" = "osc52:$BIN_DIR/osc52-copy" ]
+}

@@ -389,6 +389,7 @@ clipboard sync, use X11 forwarding, a desktop agent, or terminal-specific toolin
 
 ```bash
 printf 'hello\n' | clip
+clip hello            # arguments are copied as text, on every backend
 printf 'hello\n' | clipboard-copy
 printf 'hello\n' | xclip -selection clipboard
 printf 'hello\n' | xsel --clipboard --input

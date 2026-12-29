@@ -25,8 +25,10 @@ handle_connection() {
   unset TMUX SSH_TTY SSH_CONNECTION
   export CLIP_REMOTE_DISABLE=1
 
-  # Sentinel preserves trailing newlines stripped by command substitution.
-  data="$(cat && printf x)"
+  # Read at most one byte past the limit, so a client that never stops
+  # sending cannot make this handler buffer without bound. The sentinel
+  # preserves trailing newlines stripped by command substitution.
+  data="$(head -c "$((max_bytes + 1))" && printf x)"
   data="${data%x}"
 
   # "ok" must mean the local clipboard can take the copy. With no Wayland or
@@ -111,6 +113,14 @@ if [[ "$mode" == "unix" || (-z "$mode" && -n "$socket_path") ]]; then
     socket_path="${XDG_RUNTIME_DIR:-$HOME/.cache}/clip.sock"
   fi
   mkdir -p -- "$(dirname -- "$socket_path")"
+  # Never take over a socket someone is listening on (the systemd unit, say):
+  # a connect that succeeds locally means a live listener. An empty payload
+  # is a probe to clip-listen, so this copies nothing.
+  if [[ -S "$socket_path" ]] \
+    && socat -u OPEN:/dev/null "UNIX-CONNECT:$socket_path" >/dev/null 2>&1; then
+    printf 'clip-listen: %s already has a listener; not replacing it\n' "$socket_path" >&2
+    exit 1
+  fi
   # exec replaces this shell, so no trap could clean up afterwards; a stale
   # socket from an earlier run is removed here instead.
   rm -f -- "$socket_path"
