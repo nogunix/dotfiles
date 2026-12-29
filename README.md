@@ -344,20 +344,24 @@ clipboard sync, use X11 forwarding, a desktop agent, or terminal-specific toolin
   Enable the setting that allows terminal apps to access the clipboard.
 - gnome-terminal / Ptyxis / other VTE-based terminals (no OSC 52 support):
   Use `clip-listen` on your local machine with SSH `RemoteForward`. On the local
-  machine (Wayland/X11/macOS), run:
+  machine (Wayland/X11/macOS), run `clip-listen --port 2224` directly, or enable
+  the included systemd user service (Linux):
   ```bash
-  clip-listen --port 2224
+  ./bootstrap.sh --no-install -p "systemd"
+  systemctl --user enable --now clip-listen.service
   ```
   And in `~/.ssh/config` for the remote host:
   ```sshconfig
   Host your-remote
     RemoteForward 127.0.0.1:2224 127.0.0.1:2224
   ```
-  On the remote host, set `export CLIP_REMOTE_PORT=2224` (or forward a Unix
-  socket to `${XDG_RUNTIME_DIR:-$HOME/.cache}/clip.sock` with
-  `StreamLocalBindUnlink yes` on the server, which needs no environment
-  variable). `clipboard-backend` will then route `clip`, `xclip`, and `xsel`
-  through `remote-copy` to your local `clip-listen`.
+  On the remote host, add `export CLIP_REMOTE_PORT=2224` to `~/.zshenv` or
+  `~/.zshrc` (or forward a Unix socket to
+  `${XDG_RUNTIME_DIR:-$HOME/.cache}/clip.sock` with `StreamLocalBindUnlink yes`
+  on the server, which needs no environment variable). `clipboard-backend` will
+  route `clip`, `xclip`, and `xsel` through `remote-copy` to your local
+  `clip-listen`, and automatically fall back to `osc52` when no listener is
+  reachable.
 
 ### Typical usage
 

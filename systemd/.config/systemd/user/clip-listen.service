@@ -1,0 +1,12 @@
+[Unit]
+Description=Local clipboard listener for SSH RemoteForward
+After=graphical-session.target
+PartOf=graphical-session.target
+
+[Service]
+ExecStart=%h/.local/bin/clip-listen --port 2224
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=graphical-session.target

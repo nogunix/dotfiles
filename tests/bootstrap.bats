@@ -134,3 +134,10 @@ STUB
   brew_args="$(cat "$PM_LOG")"
   [[ "$brew_args" == *"install universal-ctags"* ]]
 }
+
+@test "stows optional systemd package when explicitly selected" {
+  run /bin/bash "$BATS_TEST_DIRNAME/../bootstrap.sh" -p "systemd" --no-install
+  [ "$status" -eq 0 ]
+  stow_args="$(cat "$STOW_LOG")"
+  [[ "$stow_args" == *"-d "*" -v -t $HOME systemd"* ]]
+}
