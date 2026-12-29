@@ -91,7 +91,7 @@ Treat it as an operational repo, not just a collection of config files.
 
 - `clip` should remain the stable user-facing copy command.
 - `clipboard-copy` should delegate to the selected backend.
-- Backend priority belongs in `zsh/.local/bin/clipboard-backend` and should remain `wl-copy` -> local `xclip`/`xsel` -> `remote` (`RemoteForward` listener when reachable) -> `osc52` for SSH/tmux -> `pbcopy` on local macOS -> final `osc52` fallback unless intentionally changed.
+- Backend priority belongs in `zsh/.local/bin/clipboard-backend` and should remain `wl-copy` -> local `xclip`/`xsel` -> `pbcopy` on macOS without SSH (a local tmux included) -> `remote` (`RemoteForward` listener when reachable) -> `osc52` for SSH/tmux -> final `osc52` fallback unless intentionally changed.
 - Forwarded X11 displays (`DISPLAY` not starting with `:` or `unix:` when `SSH_TTY`/`SSH_CONNECTION` is set) are skipped so SSH sessions fall through to `remote` or `osc52`.
 - `remote` is chosen, and a `remote-copy` succeeds, only when `clip-listen`
   answers `ok`. Never go back to a bare connect check: over `RemoteForward`,
