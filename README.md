@@ -50,7 +50,9 @@ using `dnf`, `apt-get`, `pacman`, or Homebrew.
    - Stow the default packages (`zsh`, `nvim`, `tmux`, `ctags`)
    - Backup conflicting files with a `.bak.<timestamp>` suffix
    - Install Zinit if `zsh` is in the selected package list
-   - Attempt to install Universal Ctags if `ctags` is selected and no `ctags` binary is available
+   - Attempt to install Universal Ctags if `ctags` is selected and the `ctags` on
+     `PATH` is not Universal Ctags (macOS's `/usr/bin/ctags` is BSD ctags, which
+     gutentags cannot use)
 
 3. **Reload configurations**
    - Zsh: `exec zsh` or restart your terminal

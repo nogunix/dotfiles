@@ -81,13 +81,14 @@ pm_install() {
   esac
 }
 
-# pm_install_ctags <pm> — install Universal Ctags with PM-specific fallbacks.
+# pm_install_ctags <pm> — install Universal Ctags. Only Universal Ctags will
+# do: gutentags passes it options (--extras, --kinds-C) that Exuberant and BSD
+# ctags reject, so there is no exuberant-ctags fallback. Arch names it ctags.
 pm_install_ctags() {
   case "$1" in
     dnf)     sudo dnf install -y universal-ctags;;
     apt-get) sudo apt-get update -y || true
-             sudo apt-get install -y universal-ctags \
-               || sudo apt-get install -y exuberant-ctags;;
+             sudo apt-get install -y universal-ctags;;
     pacman)  sudo pacman -Sy --noconfirm universal-ctags \
                || sudo pacman -Sy --noconfirm ctags;;
     brew)    brew install universal-ctags;;
@@ -129,13 +130,20 @@ install_ctags_cli_if_requested() {
     *) return 0;;
   esac
 
-  # If any viable ctags is present, we're good.
-  if have ctags; then
-    log "ctags CLI already available: $(ctags --version 2>/dev/null | head -n1 || echo present)"
+  # Any ctags is not enough: macOS ships BSD ctags as /usr/bin/ctags, and
+  # older apt systems may have Exuberant Ctags.
+  local version
+  version="$(ctags --version 2>/dev/null | head -n1)" || version=""
+  if [[ "$version" == *"Universal Ctags"* ]]; then
+    log "ctags CLI already available: $version"
     return 0
   fi
 
-  log "ctags CLI not found. Attempting to install Universal Ctags…"
+  if have ctags; then
+    log "ctags on PATH is not Universal Ctags (${version:-no --version}). Attempting to install Universal Ctags…"
+  else
+    log "ctags CLI not found. Attempting to install Universal Ctags…"
+  fi
 
   local pm
   if pm="$(detect_pm)" && pm_install_ctags "$pm"; then
@@ -144,7 +152,7 @@ install_ctags_cli_if_requested() {
   fi
 
   err "Failed to install ctags automatically."
-  err "Please install Universal Ctags manually or ensure 'ctags' is in PATH."
+  err "Please install Universal Ctags manually and put it first on PATH."
   return 1
 }
 
