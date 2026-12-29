@@ -74,8 +74,13 @@ jobs:
         # being enforced skip themselves and say so in the summary.
         run: xvfb-run -a tests/run.sh
 
+  # macOS jobs run on pull requests and workflow_dispatch, not on pushes to
+  # main: a merge only repeats what its pull request already ran there, and
+  # the scarce hosted macOS runners left those repeats unassigned until they
+  # were cancelled, failing main without running a step.
   macos:
     name: macos-latest (${{ matrix.bash }} bash)
+    if: github.event_name != 'push'
     runs-on: macos-latest
     strategy:
       fail-fast: false
@@ -172,7 +177,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        # No macOS on pushes to main; see the macos job.
+        os: ${{ github.event_name == 'push' && fromJSON('["ubuntu-latest"]') || fromJSON('["ubuntu-latest", "macos-latest"]') }}
     steps:
       - uses: actions/checkout@v7
 
